@@ -2,11 +2,11 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>秒成片 · AI 文案一键生成视频工坊</title>
   <meta name="description" content="秒成片在线视频创作平台：支持动态信息图思维导图讲解、每句文案AI分镜自动生图、多风格配音音色、9:16/16:9/3:4/1:1画幅切换与一键导出高清MP4视频。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2307c160'/%3E%3Cstop offset='50%25' stop-color='%2306b6d4'/%3E%3Cstop offset='100%25' stop-color='%236366f1'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M25 20l20 12-20 12V20z' fill='%23fff'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/studio.css?v=20261227e" />
+  <link rel="stylesheet" href="css/studio.css?v=20261227f" />
 </head>
 <body>
   <div class="app-shell">
@@ -63,6 +63,16 @@
         </button>
       </div>
     </header>
+
+    <!-- 移动端快捷模板横向滑动条（仅手机/平板显示） -->
+    <div class="mobile-template-strip" role="group" aria-label="快捷爆款模板">
+      <button class="tpl-pill active" data-template="infographic-demo" type="button">导图讲解</button>
+      <button class="tpl-pill" data-template="viral-hook" type="button">爆款口播</button>
+      <button class="tpl-pill" data-template="healing" type="button">情感语录</button>
+      <button class="tpl-pill" data-template="science" type="button">知识科普</button>
+      <button class="tpl-pill" data-template="product" type="button">好物推荐</button>
+      <button class="tpl-pill" data-template="vlog" type="button">旅行Vlog</button>
+    </div>
 
     <!-- 主创作工作区 -->
     <main class="workspace">
@@ -702,10 +712,10 @@
   <!-- Toast 轻提示 -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/templates.js?v=20261227e"></script>
-  <script src="js/audio-engine.js?v=20261227e"></script>
-  <script src="js/ai-image-engine.js?v=20261227e"></script>
-  <script src="js/video-engine.js?v=20261227e"></script>
-  <script src="js/app.js?v=20261227e"></script>
+  <script src="js/templates.js?v=20261227f"></script>
+  <script src="js/audio-engine.js?v=20261227f"></script>
+  <script src="js/ai-image-engine.js?v=20261227f"></script>
+  <script src="js/video-engine.js?v=20261227f"></script>
+  <script src="js/app.js?v=20261227f"></script>
 </body>
 </html>
