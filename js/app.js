@@ -1293,9 +1293,21 @@
 
   async function runVideoExport() {
     if (state.ttsMode === 'cloud' && (!state.apiConfig || !state.apiConfig.ttsKey)) {
-      showToast('请先在顶部「AI 引擎」中填写云端 TTS API Key，或切换为内置音色', 'error');
+      showToast('请先在顶部「AI 引擎」中填写云端 TTS API Key，或切换为免费配音', 'error');
       return;
     }
+
+    // 关键修复：在用户点击手势的同步阶段立即创建并解锁 AudioContext，避免手机/桌面异步后被自动播放策略静音挂起！
+    let preUnlockedAudioCtx = null;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      preUnlockedAudioCtx = new AC();
+      if (preUnlockedAudioCtx.state === 'suspended') {
+        preUnlockedAudioCtx.resume().catch(() => {});
+      }
+      // 同时解锁主音频上下文
+      audioEngine.getAudioContext();
+    } catch (e) { /* fallback in exportVideo */ }
 
     const radio = document.querySelector('input[name="browserExportAudio"]:checked');
     const browserAudioMode = radio ? radio.value : 'local-neural';
@@ -1312,6 +1324,7 @@
     try {
       const result = await renderer.exportVideo(state, audioEngine, {
         browserAudioMode,
+        preUnlockedAudioCtx,
         signal: exportAbortCtrl.signal,
         onProgress: (pct, msg) => {
           $('export-percent-text').textContent = pct + '%';
@@ -1326,6 +1339,8 @@
 
       const vid = $('export-result-video');
       vid.src = result.url;
+      vid.muted = false;
+      vid.volume = 1.0;
       vid.load();
 
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
@@ -1334,7 +1349,12 @@
       dlBtn.href = result.url;
       dlBtn.download = filename;
 
+      const voiceBadge = result.hasVoiceTrack
+        ? `<span class="info-pill info-pill-gold">✓ 已写入人声配音 (${result.bakedVoiceCount}段)</span>`
+        : `<span class="info-pill">纯配乐模式（未含人声）</span>`;
+
       $('export-result-meta').innerHTML = `
+        ${voiceBadge}
         <span class="info-pill info-pill-accent">格式: ${result.ext.toUpperCase()}</span>
         <span class="info-pill">分辨率: ${result.width}×${result.height}</span>
         <span class="info-pill">时长: ${result.duration.toFixed(1)}s</span>
@@ -1343,9 +1363,12 @@
 
       $('export-stage-progress').classList.add('hidden');
       $('export-stage-done').classList.remove('hidden');
-      showToast('高清成片已生成！', 'success');
+      showToast(result.hasVoiceTrack ? '带配音高清成片已生成！' : '高清成片已生成！', 'success');
     } catch (err) {
       exportAbortCtrl = null;
+      if (preUnlockedAudioCtx && preUnlockedAudioCtx.state !== 'closed') {
+        preUnlockedAudioCtx.close().catch(() => {});
+      }
       if (err && err.message === 'ABORTED') {
         showToast('已取消视频导出', 'info');
       } else {

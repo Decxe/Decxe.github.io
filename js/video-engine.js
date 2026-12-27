@@ -1418,7 +1418,7 @@ window.MCP = window.MCP || {};
     }
 
     async exportVideo(state, audioEngine, options = {}) {
-      const { onProgress, signal, browserAudioMode = 'local-neural' } = options;
+      const { onProgress, signal, browserAudioMode = 'local-neural', preUnlockedAudioCtx = null } = options;
 
       const ratioObj = ns.TEMPLATES.ASPECT_RATIOS.find(r => r.id === state.ratio) || ns.TEMPLATES.ASPECT_RATIOS[0];
       const [W, H] = ratioObj.dims[state.quality] || ratioObj.dims[720];
@@ -1511,9 +1511,23 @@ window.MCP = window.MCP || {};
       exportCanvas.height = H;
 
       const AC = window.AudioContext || window.webkitAudioContext;
-      const exportAudioCtx = new AC();
-      if (exportAudioCtx.state === 'suspended') await exportAudioCtx.resume();
+      const exportAudioCtx = (preUnlockedAudioCtx && preUnlockedAudioCtx.state !== 'closed')
+        ? preUnlockedAudioCtx
+        : new AC();
+      if (exportAudioCtx.state === 'suspended') {
+        try { await exportAudioCtx.resume(); } catch (e) { /* ignore */ }
+      }
       const destNode = exportAudioCtx.createMediaStreamDestination();
+
+      // 辅助：把任意 AudioBuffer 拷贝到当前 exportAudioCtx，彻底避免移动端跨上下文静音
+      const cloneToExportCtx = srcBuf => {
+        if (!srcBuf) return null;
+        const cloned = exportAudioCtx.createBuffer(srcBuf.numberOfChannels, srcBuf.length, srcBuf.sampleRate);
+        for (let ch = 0; ch < srcBuf.numberOfChannels; ch++) {
+          cloned.copyToChannel(srcBuf.getChannelData(ch), ch);
+        }
+        return cloned;
+      };
 
       const silentOsc = exportAudioCtx.createOscillator();
       const silentGain = exportAudioCtx.createGain();
@@ -1522,7 +1536,14 @@ window.MCP = window.MCP || {};
       silentGain.connect(destNode);
       silentOsc.start();
 
-      const startAudioTime = exportAudioCtx.currentTime + 0.08;
+      // 人声动态压缩器，防止爆音同时让人声始终清晰突出
+      const voiceComp = exportAudioCtx.createDynamicsCompressor();
+      voiceComp.threshold.value = -14;
+      voiceComp.knee.value = 12;
+      voiceComp.ratio.value = 4;
+      voiceComp.connect(destNode);
+
+      const startAudioTime = exportAudioCtx.currentTime + 0.12;
 
       const bgmScheduleDur = tabCaptureStream ? totalDuration + 10 : totalDuration;
       const bgmHandle = audioEngine.scheduleBGM(
@@ -1537,30 +1558,38 @@ window.MCP = window.MCP || {};
       );
 
       const voiceNodes = [];
+      let bakedVoiceCount = 0;
       if (useLocalNeural || state.ttsMode === 'cloud') {
         sceneVoiceBuffers.forEach((buf, idx) => {
-          if (!buf) return;
+          const safeBuf = cloneToExportCtx(buf);
+          if (!safeBuf) return;
           const src = exportAudioCtx.createBufferSource();
           const gain = exportAudioCtx.createGain();
-          src.buffer = buf;
-          gain.gain.value = (state.voiceVolume || 100) / 100;
+          src.buffer = safeBuf;
+          gain.gain.value = ((state.voiceVolume || 100) / 100) * 1.25;
           src.connect(gain);
-          gain.connect(destNode);
+          gain.connect(voiceComp);
           src.start(startAudioTime + sceneStarts[idx]);
           voiceNodes.push(src);
+          bakedVoiceCount++;
         });
       } else if (state.ttsMode === 'custom' && audioEngine.customVoiceBuffer) {
-        const src = exportAudioCtx.createBufferSource();
-        const gain = exportAudioCtx.createGain();
-        src.buffer = audioEngine.customVoiceBuffer;
-        gain.gain.value = (state.voiceVolume || 100) / 100;
-        src.connect(gain);
-        gain.connect(destNode);
-        src.start(startAudioTime);
-        voiceNodes.push(src);
+        const safeBuf = cloneToExportCtx(audioEngine.customVoiceBuffer);
+        if (safeBuf) {
+          const src = exportAudioCtx.createBufferSource();
+          const gain = exportAudioCtx.createGain();
+          src.buffer = safeBuf;
+          gain.gain.value = ((state.voiceVolume || 100) / 100) * 1.2;
+          src.connect(gain);
+          gain.connect(voiceComp);
+          src.start(startAudioTime);
+          voiceNodes.push(src);
+          bakedVoiceCount = 1;
+        }
       } else if (tabCaptureStream && tabCaptureStream.getAudioTracks().length > 0) {
         const tabSource = exportAudioCtx.createMediaStreamSource(tabCaptureStream);
         tabSource.connect(destNode);
+        bakedVoiceCount = 1;
       }
 
       const mediaVideos = [];
@@ -1653,7 +1682,9 @@ window.MCP = window.MCP || {};
             height: H,
             fps,
             duration: totalDuration,
-            sizeBytes: blob.size
+            sizeBytes: blob.size,
+            hasVoiceTrack: bakedVoiceCount > 0,
+            bakedVoiceCount
           });
         };
 

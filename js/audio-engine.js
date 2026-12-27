@@ -429,21 +429,38 @@ window.MCP = window.MCP || {};
       });
     }
 
+    /** 对原始 PCM 做峰值归一化，确保人声清晰洪亮不被 BGM 盖住 */
+    _normalizePcm(pcmFloat32, targetPeak = 0.90) {
+      let maxAbs = 0;
+      for (let i = 0; i < pcmFloat32.length; i++) {
+        const a = Math.abs(pcmFloat32[i]);
+        if (a > maxAbs) maxAbs = a;
+      }
+      if (maxAbs < 0.0005) return pcmFloat32;
+      const gain = Math.min(4.0, targetPeak / maxAbs);
+      const out = new Float32Array(pcmFloat32.length);
+      for (let i = 0; i < pcmFloat32.length; i++) {
+        out[i] = Math.max(-0.98, Math.min(0.98, pcmFloat32[i] * gain));
+      }
+      return out;
+    }
+
     /** 使用 OfflineAudioContext 对神经网络人声施加轻柔音色音高与 EQ 塑形（区分男声/女声/播音/萌音） */
     async _sculptVoiceBuffer(pcmFloat32, sampleRate, pitchFactor, warmthDb) {
+      const normalized = this._normalizePcm(pcmFloat32, 0.90);
       const p = Math.max(0.76, Math.min(1.18, Number(pitchFactor) || 1.0));
       const ctx = this.getAudioContext();
       if (Math.abs(p - 1.0) < 0.015 && !warmthDb) {
-        const buf = ctx.createBuffer(1, pcmFloat32.length, sampleRate);
-        buf.copyToChannel(pcmFloat32, 0);
+        const buf = ctx.createBuffer(1, normalized.length, sampleRate);
+        buf.copyToChannel(normalized, 0);
         return buf;
       }
 
       const outRate = 24000;
-      const outLen = Math.max(1, Math.ceil((pcmFloat32.length / sampleRate / p) * outRate));
+      const outLen = Math.max(1, Math.ceil((normalized.length / sampleRate / p) * outRate));
       const offCtx = new OfflineAudioContext(1, outLen, outRate);
-      const srcBuf = offCtx.createBuffer(1, pcmFloat32.length, sampleRate);
-      srcBuf.copyToChannel(pcmFloat32, 0);
+      const srcBuf = offCtx.createBuffer(1, normalized.length, sampleRate);
+      srcBuf.copyToChannel(normalized, 0);
 
       const src = offCtx.createBufferSource();
       src.buffer = srcBuf;
@@ -460,7 +477,12 @@ window.MCP = window.MCP || {};
       }
       tailNode.connect(offCtx.destination);
       src.start(0);
-      return await offCtx.startRendering();
+      const rendered = await offCtx.startRendering();
+      // 再次确保渲染后人声电平清晰饱满
+      const ch0 = this._normalizePcm(rendered.getChannelData(0), 0.90);
+      const finalBuf = ctx.createBuffer(1, ch0.length, rendered.sampleRate);
+      finalBuf.copyToChannel(ch0, 0);
+      return finalBuf;
     }
 
     /** 使用浏览器端 Piper 中文神经网络合成单句真实 AudioBuffer（可直接写入 MP4） */
@@ -745,7 +767,7 @@ window.MCP = window.MCP || {};
       }
 
       const masterGain = ctx.createGain();
-      const targetVol = volume * (ducking && hasVoice ? 0.55 : 0.9);
+      const targetVol = volume * (ducking && hasVoice ? 0.22 : 0.85);
 
       // 淡入 & 淡出
       const fadeIn = Math.min(0.6, durationSec * 0.15);
