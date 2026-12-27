@@ -452,6 +452,155 @@ code {
   color: var(--text-sub);
 }
 
+.badge-gold {
+  background: rgba(250, 204, 21, 0.16);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.34);
+}
+
+/* 3-Mode Render Switcher */
+.card-mode {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(250, 204, 21, 0.06) 100%);
+  border-color: rgba(250, 204, 21, 0.24);
+}
+
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 9px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  cursor: pointer;
+  transition: all 0.16s ease;
+  text-align: center;
+}
+
+.mode-card:hover {
+  border-color: var(--border-strong);
+  background: #141925;
+}
+
+.mode-card.active {
+  border-color: rgba(250, 204, 21, 0.78);
+  background: rgba(250, 204, 21, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.25);
+}
+
+.mode-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.mode-card.active .mode-title {
+  color: #fef08a;
+}
+
+.mode-sub {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+
+/* AI Image Panel & Infographic Slide Deck Controls */
+.card-ai-img {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.09) 0%, rgba(6, 182, 212, 0.07) 100%);
+  border-color: rgba(99, 102, 241, 0.3);
+}
+
+.ai-img-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mini-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mini-progress-text {
+  font-size: 11.5px;
+  color: #a5b4fc;
+}
+
+.deck-slide-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.deck-slide-row {
+  display: grid;
+  grid-template-columns: auto 1fr 122px;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.deck-slide-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde047;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(250, 204, 21, 0.14);
+  cursor: pointer;
+}
+
+.deck-slide-heading {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 3px 6px;
+  font-size: 12px;
+  color: var(--text-main);
+  min-width: 0;
+}
+
+.deck-slide-heading:focus {
+  border-color: rgba(250, 204, 21, 0.55);
+  background: rgba(255, 255, 255, 0.04);
+  outline: none;
+}
+
+.deck-slide-select {
+  background: #171b26;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 11.5px;
+  color: var(--text-main);
+  outline: none;
+}
+
+.scene-media-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.info-pill-gold {
+  background: rgba(250, 204, 21, 0.16);
+  color: #fde047;
+}
+
 /* Inputs */
 .input,
 .textarea,
