@@ -3,103 +3,236 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>秒成片 · AI 文案一键生成视频工坊</title>
-  <meta name="description" content="秒成片在线视频创作平台：支持动态信息图思维导图讲解、每句文案AI分镜自动生图、多风格配音音色、9:16/16:9/3:4/1:1画幅切换与一键导出高清MP4视频。" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2307c160'/%3E%3Cstop offset='50%25' stop-color='%2306b6d4'/%3E%3Cstop offset='100%25' stop-color='%236366f1'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M25 20l20 12-20 12V20z' fill='%23fff'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/studio.css?v=20261227f" />
+  <title>秒成片 · 字落成帧，声画随行</title>
+  <meta name="description" content="秒成片在线视频创作工作台：动态思维导图讲解、每句文案 AI 分镜生图、免费中文配音写入与多画幅高清成片导出。" />
+  <!-- 专属几何品牌图标（圆角胶片画框 + 锐利切片播放棱标） -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2314171f'/%3E%3Crect x='13' y='15' width='38' height='34' rx='7' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-opacity='0.24'/%3E%3Cpath d='M26 22.5L43.5 32L26 41.5V22.5Z' fill='%23ffffff'/%3E%3Ccircle cx='20' cy='22' r='2.5' fill='%230f766e'/%3E%3Crect x='18' y='40.5' width='12' height='3' rx='1.5' fill='%2314b8a6'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/studio.css?v=20261228c" />
 </head>
 <body>
-  <div class="app-shell">
+  <!-- ======================================================================
+       进入网页首屏：独立登录 / 注册页面（左：品牌图标与标语，右：登录与注册）
+       ====================================================================== -->
+  <div id="auth-screen" class="auth-screen">
+    <!-- 左侧：专属图标 + 一行克制标语 -->
+    <section class="auth-left">
+      <div class="auth-brand-stage">
+        <div class="auth-hero-icon" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="6" y="10" width="52" height="44" rx="12" fill="#14171F"/>
+            <rect x="13" y="17" width="38" height="30" rx="6" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
+            <path d="M27.5 23.8L42.2 32L27.5 40.2V23.8Z" fill="#FFFFFF"/>
+            <rect x="18" y="21.5" width="3.4" height="3.4" rx="1.7" fill="#14B8A6"/>
+            <rect x="18" y="39.5" width="10.5" height="2.6" rx="1.3" fill="#14B8A6"/>
+          </svg>
+        </div>
+        <h1 class="auth-brand-title">秒成片</h1>
+        <p class="auth-brand-slogan">字落成帧，声画随行</p>
+      </div>
+      <div class="auth-left-foot">轻量级在线视频创作工作台</div>
+    </section>
+
+    <!-- 右侧：登录表单 + 下方切换注册 -->
+    <section class="auth-right">
+      <div class="auth-panel">
+        <!-- 登录视图 -->
+        <div id="auth-login-view">
+          <h2 class="auth-heading">欢迎回来</h2>
+          <p class="auth-sub">登录您的账号，进入视频创作工作台</p>
+
+          <form id="form-login" class="auth-form" novalidate>
+            <div class="auth-field">
+              <label for="login-account">账号 / 邮箱</label>
+              <input id="login-account" class="auth-input" type="text" placeholder="请输入用户名、邮箱或手机号" autocomplete="username" required />
+            </div>
+
+            <div class="auth-field">
+              <label for="login-password">密码</label>
+              <div class="auth-input-wrap">
+                <input id="login-password" class="auth-input" type="password" placeholder="请输入登录密码" autocomplete="current-password" required />
+                <button class="auth-eye-btn" type="button" data-toggle-pwd="login-password" aria-label="显示或隐藏密码">
+                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="auth-options-row">
+              <label class="auth-check">
+                <input id="login-remember" type="checkbox" checked />
+                <span>保持登录状态</span>
+              </label>
+            </div>
+
+            <div id="login-error" class="auth-error hidden"></div>
+
+            <button class="auth-submit" type="submit">登录</button>
+          </form>
+
+          <div class="auth-switch-bar">
+            还没有账号？
+            <button id="btn-goto-register" class="auth-link-btn" type="button">立即注册</button>
+          </div>
+          <div id="auth-first-tip" class="auth-first-tip hidden">首次访问请先点击上方「立即注册」，10 秒创建您的个人账号</div>
+          <p class="auth-privacy-note">您的账号与创作草稿均加密保存于当前设备本地</p>
+        </div>
+
+        <!-- 注册视图（登录下方点击注册无缝切换） -->
+        <div id="auth-register-view" class="hidden">
+          <h2 class="auth-heading">创建账号</h2>
+          <p class="auth-sub">注册后即可自动同步保存您的个人视频项目</p>
+
+          <form id="form-register" class="auth-form" novalidate>
+            <div class="auth-field">
+              <label for="reg-account">账号 / 邮箱</label>
+              <input id="reg-account" class="auth-input" type="text" placeholder="请输入 3 位以上用户名或邮箱" autocomplete="username" required />
+            </div>
+
+            <div class="auth-field">
+              <label for="reg-nickname">创作者昵称（选填）</label>
+              <input id="reg-nickname" class="auth-input" type="text" placeholder="将作为工作台显示名与默认角标" maxlength="16" />
+            </div>
+
+            <div class="auth-field">
+              <label for="reg-password">设置密码</label>
+              <div class="auth-input-wrap">
+                <input id="reg-password" class="auth-input" type="password" placeholder="至少 6 位字符" autocomplete="new-password" required />
+                <button class="auth-eye-btn" type="button" data-toggle-pwd="reg-password" aria-label="显示或隐藏密码">
+                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="auth-field">
+              <label for="reg-confirm">确认密码</label>
+              <input id="reg-confirm" class="auth-input" type="password" placeholder="请再次输入密码" autocomplete="new-password" required />
+            </div>
+
+            <div id="register-error" class="auth-error hidden"></div>
+
+            <button class="auth-submit" type="submit">注册并进入工作台</button>
+          </form>
+
+          <div class="auth-switch-bar">
+            已有账号？
+            <button id="btn-goto-login" class="auth-link-btn" type="button">返回登录</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ======================================================================
+       主创作工作室（登录后展示）
+       ====================================================================== -->
+  <div id="studio-shell" class="app-shell hidden">
     <!-- 顶部导航栏 -->
     <header class="topbar">
       <div class="topbar-left">
         <div class="brand">
           <div class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M8 5.5v13l11-6.5L8 5.5z" fill="currentColor"/>
+            <svg viewBox="0 0 64 64" fill="none">
+              <rect x="6" y="10" width="52" height="44" rx="12" fill="#14171F"/>
+              <path d="M27.5 23.8L42.2 32L27.5 40.2V23.8Z" fill="#FFFFFF"/>
+              <rect x="18" y="39.5" width="10.5" height="2.6" rx="1.3" fill="#14B8A6"/>
             </svg>
           </div>
-          <div class="brand-text">
-            <span class="brand-name">秒成片</span>
-            <span class="brand-tag">AI 视频工坊</span>
-          </div>
+          <span class="brand-name">秒成片</span>
         </div>
 
-        <div class="template-bar" role="group" aria-label="快捷爆款模板">
-          <span class="template-bar-label">一键模板</span>
+        <span class="topbar-divider"></span>
+
+        <button id="btn-open-projects" class="project-switcher-btn" type="button" title="管理与切换我的视频项目">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>
+          </svg>
+          <span id="current-project-name" class="project-switcher-name">未命名项目</span>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 9l6 6 6-6"/>
+          </svg>
+        </button>
+
+        <div class="template-bar" role="group" aria-label="快捷模板">
+          <span class="template-bar-label">模板</span>
           <button class="tpl-pill active" data-template="infographic-demo" type="button">导图讲解</button>
-          <button class="tpl-pill" data-template="viral-hook" type="button">爆款口播</button>
+          <button class="tpl-pill" data-template="viral-hook" type="button">口播短片</button>
           <button class="tpl-pill" data-template="healing" type="button">情感语录</button>
           <button class="tpl-pill" data-template="science" type="button">知识科普</button>
           <button class="tpl-pill" data-template="product" type="button">好物推荐</button>
-          <button class="tpl-pill" data-template="vlog" type="button">旅行Vlog</button>
+          <button class="tpl-pill" data-template="vlog" type="button">旅行记录</button>
         </div>
       </div>
 
       <div class="topbar-right">
-        <button id="btn-api-settings" class="btn btn-ghost btn-sm" type="button" title="配置 AI 生图、云端音色或大模型文案接口">
-          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button id="btn-api-settings" class="btn btn-ghost btn-sm" type="button" title="配置 AI 生图、云端音色或大模型接口">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <circle cx="12" cy="12" r="3"/>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
           </svg>
-          <span>AI 引擎</span>
-          <span id="api-status-dot" class="status-dot" title="点击配置云端 AI 生图/配音接口"></span>
+          <span class="hide-xs">接口配置</span>
+          <span id="api-status-dot" class="status-dot"></span>
         </button>
 
-        <button id="btn-reset" class="btn btn-ghost btn-sm" type="button" title="重置为默认模板">
-          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
-            <path d="M3 3v5h5"/>
-          </svg>
-          <span class="hide-xs">重置</span>
-        </button>
+        <button id="btn-reset" class="btn btn-ghost btn-sm hide-xs" type="button" title="重置为默认模板">重置</button>
 
         <button id="btn-open-export" class="btn btn-primary" type="button">
-          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 3v12m0 0l-4-4m4 4l4-4"/>
             <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
           </svg>
-          <span>一键秒成片</span>
+          <span>导出成片</span>
         </button>
+
+        <!-- 登录用户菜单 -->
+        <div class="user-chip" id="user-chip">
+          <button id="btn-user-menu" class="user-chip-btn" type="button" aria-haspopup="true" aria-expanded="false">
+            <span id="user-avatar-char" class="user-avatar">U</span>
+            <span id="user-chip-name" class="user-chip-name">创作者</span>
+          </button>
+          <div id="user-dropdown" class="user-menu hidden">
+            <div class="user-menu-info">
+              <div id="user-menu-nick" class="user-menu-nick">创作者</div>
+              <div id="user-menu-acc" class="user-menu-acc">account</div>
+            </div>
+            <button id="btn-menu-projects" class="user-menu-item" type="button">我的视频项目</button>
+            <button id="btn-menu-new-project" class="user-menu-item" type="button">新建空白项目</button>
+            <button id="btn-menu-reset" class="user-menu-item" type="button">恢复默认模板</button>
+            <button id="btn-menu-logout" class="user-menu-item danger" type="button">退出登录</button>
+          </div>
+        </div>
       </div>
     </header>
 
-    <!-- 移动端快捷模板横向滑动条（仅手机/平板显示） -->
-    <div class="mobile-template-strip" role="group" aria-label="快捷爆款模板">
+    <!-- 移动端快捷模板横向滑动条 -->
+    <div class="mobile-template-strip" role="group" aria-label="快捷模板">
       <button class="tpl-pill active" data-template="infographic-demo" type="button">导图讲解</button>
-      <button class="tpl-pill" data-template="viral-hook" type="button">爆款口播</button>
+      <button class="tpl-pill" data-template="viral-hook" type="button">口播短片</button>
       <button class="tpl-pill" data-template="healing" type="button">情感语录</button>
       <button class="tpl-pill" data-template="science" type="button">知识科普</button>
       <button class="tpl-pill" data-template="product" type="button">好物推荐</button>
-      <button class="tpl-pill" data-template="vlog" type="button">旅行Vlog</button>
+      <button class="tpl-pill" data-template="vlog" type="button">旅行记录</button>
     </div>
 
     <!-- 主创作工作区 -->
     <main class="workspace">
-      <!-- 左侧：功能控制面板 -->
+      <!-- 左侧：三步清晰创作面板 -->
       <aside class="panel-editor">
-        <!-- 分栏标签 -->
         <nav class="editor-tabs" role="tablist">
           <button class="editor-tab active" data-tab="script" role="tab" aria-selected="true" type="button">
-            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <path d="M14 2v6h6M8 13h8M8 17h5"/>
-            </svg>
+            <span class="tab-step-num">01</span>
             <span>文案分镜</span>
           </button>
           <button class="editor-tab" data-tab="audio" role="tab" aria-selected="false" type="button">
-            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8"/>
-            </svg>
+            <span class="tab-step-num">02</span>
             <span>音色配乐</span>
           </button>
           <button class="editor-tab" data-tab="visual" role="tab" aria-selected="false" type="button">
-            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="4" width="18" height="16" rx="2"/>
-              <path d="M3 15l5-5 4 4 3-3 6 6"/>
-              <circle cx="8.5" cy="8.5" r="1.5"/>
-            </svg>
+            <span class="tab-step-num">03</span>
             <span>画幅视觉</span>
           </button>
         </nav>
@@ -107,104 +240,98 @@
         <div class="editor-scroll">
           <!-- TAB 1: 文案与分镜 -->
           <section class="tab-pane active" id="tab-script">
-            <!-- 3大成片模式快捷切换 -->
+            <!-- 3大成片画面模式 -->
             <div class="card card-mode">
               <div class="card-head">
-                <span class="card-title">成片画面模式</span>
-                <span class="badge-mini badge-gold" id="mode-active-badge">样片同款 · 动态导图</span>
+                <span class="card-title">画面呈现模式</span>
+                <span class="badge-mini badge-gold" id="mode-active-badge">动态导图</span>
               </div>
               <div class="mode-grid" id="render-mode-grid">
                 <button class="mode-card active" data-render-mode="infographic" type="button">
                   <span class="mode-title">动态导图</span>
-                  <span class="mode-sub">流程图/清单/导图</span>
+                  <span class="mode-sub">流程图 / 清单 / 导图</span>
                 </button>
                 <button class="mode-card" data-render-mode="ai-image" type="button">
-                  <span class="mode-title">AI 分镜生图</span>
-                  <span class="mode-sub">每句文案自动画图</span>
+                  <span class="mode-title">AI 分镜配图</span>
+                  <span class="mode-sub">按句自动绘图</span>
                 </button>
                 <button class="mode-card" data-render-mode="theme" type="button">
-                  <span class="mode-title">潮流动态背景</span>
-                  <span class="mode-sub">光影特效/本地素材</span>
+                  <span class="mode-title">背景与素材</span>
+                  <span class="mode-sub">主题底板 / 本地实拍</span>
                 </button>
-              </div>
-            </div>
-
-            <!-- AI 分镜自动生图控制卡片（AI生图模式或随时可用） -->
-            <div class="card card-ai-img" id="ai-image-panel">
-              <div class="card-head">
-                <span class="card-title">AI 自动分镜生图配画面</span>
-                <span class="badge-mini" id="img-provider-badge">免 Key 试玩</span>
-              </div>
-              <div class="form-row">
-                <span class="field-label">画面风格预设</span>
-                <div id="img-style-grid" class="chip-grid"></div>
-              </div>
-              <div class="form-row mt-8">
-                <label class="field-label" for="input-consistency-anchor">角色 / 服装一致性锚点（可选，让各镜人物不跑偏）</label>
-                <input id="input-consistency-anchor" class="input" type="text" placeholder="如：所有角色留棕黄色锅盖头，穿印字短袖与牛仔裤，实拍电影感" />
-              </div>
-              <div class="ai-img-actions mt-10">
-                <button id="btn-ai-gen-all" class="btn btn-secondary btn-sm" type="button">
-                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/>
-                  </svg>
-                  <span id="btn-ai-gen-all-text">一键为全部分镜 AI 生图</span>
-                </button>
-                <button id="btn-open-img-api" class="btn btn-ghost btn-xs" type="button">切换生图接口</button>
-              </div>
-              <div id="ai-gen-progress-bar" class="mini-progress-wrap hidden mt-8">
-                <div class="mini-progress-text" id="ai-gen-progress-text">正在生成 AI 画面...</div>
-                <div class="progress-bar-track"><div id="ai-gen-progress-fill" class="progress-bar-fill" style="width:0%"></div></div>
-              </div>
-            </div>
-
-            <!-- 动态信息图页级版式定制卡片（仅动态导图模式展示） -->
-            <div class="card card-info-deck" id="infographic-deck-panel">
-              <div class="card-head">
-                <span class="card-title">动态导图页面版式</span>
-                <button id="btn-rebuild-deck" class="btn btn-ghost btn-xs" type="button">自动重排导图</button>
-              </div>
-              <div id="deck-slide-list" class="deck-slide-list"></div>
-            </div>
-
-            <!-- AI 灵感一键生成文案 -->
-            <div class="card card-accent">
-              <div class="card-head">
-                <span class="card-title">一句话灵感生成文案</span>
-                <span class="badge-mini" id="llm-mode-badge">内置智能生成</span>
-              </div>
-              <div class="topic-row">
-                <input id="input-topic" class="input" type="text" placeholder="输入主题，如：春季露营、AI提升效率、咖啡探店..." />
-                <button id="btn-gen-script" class="btn btn-secondary btn-sm" type="button">生成文案</button>
               </div>
             </div>
 
             <!-- 整段文案输入 -->
             <div class="card">
               <div class="card-head">
-                <span class="card-title">视频总文案</span>
+                <span class="card-title">视频文案</span>
                 <div class="card-meta">
                   <span id="script-char-count">0 字</span>
                   <span class="dot-sep">·</span>
                   <span id="script-est-duration">预计 0 秒</span>
                 </div>
               </div>
-              <textarea id="input-full-script" class="textarea" rows="5" placeholder="粘贴或输入你的视频口播文案，按句号或换行自动拆分分镜与动态导图。&#10;小技巧：用 *关键词* 包裹文字可触发重点花字高亮特效！"></textarea>
+              <textarea id="input-full-script" class="textarea" rows="5" placeholder="粘贴或输入您的视频脚本文案，点击「拆分分镜」自动生成镜头与动态导图。&#10;支持用 *关键词* 标记需要高亮的重点词。"></textarea>
               <div class="script-actions">
-                <span class="hint-text">支持 <code>*重点词*</code> 高亮 · 拆镜后同步更新导图</span>
-                <button id="btn-smart-split" class="btn btn-emerald btn-sm" type="button">
-                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/>
-                  </svg>
-                  <span>智能拆分分镜</span>
-                </button>
+                <span class="hint-text">支持 <code>*重点词*</code> 高亮标记</span>
+                <button id="btn-smart-split" class="btn btn-emerald btn-sm" type="button">拆分分镜</button>
               </div>
             </div>
 
-            <!-- 分镜卡片编辑器 -->
+            <!-- AI 分镜自动生图控制（AI 配图模式下展示） -->
+            <div class="card card-ai-img hidden" id="ai-image-panel">
+              <div class="card-head">
+                <span class="card-title">AI 分镜自动配图</span>
+                <span class="badge-mini" id="img-provider-badge">免 Key 公益引擎</span>
+              </div>
+              <div class="form-row">
+                <span class="field-label">视觉画风</span>
+                <div id="img-style-grid" class="chip-grid"></div>
+              </div>
+              <div class="form-row mt-8">
+                <label class="field-label" for="input-consistency-anchor">角色与造型统一设定（选填）</label>
+                <input id="input-consistency-anchor" class="input" type="text" placeholder="如：实拍电影质感，统一色调与人物服饰特征" />
+              </div>
+              <div class="ai-img-actions mt-10">
+                <button id="btn-ai-gen-all" class="btn btn-primary btn-sm" type="button">
+                  <span id="btn-ai-gen-all-text">一键生成全部分镜配图</span>
+                </button>
+                <button id="btn-open-img-api" class="btn btn-ghost btn-xs" type="button">切换生图接口</button>
+              </div>
+              <div id="ai-gen-progress-bar" class="mini-progress-wrap hidden mt-8">
+                <div class="mini-progress-text" id="ai-gen-progress-text">正在生成配图...</div>
+                <div class="progress-bar-track"><div id="ai-gen-progress-fill" class="progress-bar-fill" style="width:0%"></div></div>
+              </div>
+            </div>
+
+            <!-- 动态导图版式定制（动态导图模式下展示） -->
+            <div class="card card-info-deck" id="infographic-deck-panel">
+              <div class="card-head">
+                <span class="card-title">导图页面版式</span>
+                <button id="btn-rebuild-deck" class="btn btn-ghost btn-xs" type="button">重新排版</button>
+              </div>
+              <div id="deck-slide-list" class="deck-slide-list"></div>
+            </div>
+
+            <!-- 灵感生成文案（折叠收起，保持主界面清爽） -->
+            <details class="drawer-card">
+              <summary>
+                <span>一句话灵感辅助写稿</span>
+                <span class="badge-mini" id="llm-mode-badge">内置生成</span>
+              </summary>
+              <div class="drawer-body">
+                <div class="topic-row">
+                  <input id="input-topic" class="input" type="text" placeholder="输入主题，如：春季露营、效率工具、咖啡探店" />
+                  <button id="btn-gen-script" class="btn btn-secondary btn-sm" type="button">生成文案</button>
+                </div>
+              </div>
+            </details>
+
+            <!-- 分镜脚本列表 -->
             <div class="section-header">
               <div class="section-title-group">
-                <h3>分镜脚本</h3>
+                <h3>分镜列表</h3>
                 <span id="scene-count-pill" class="count-pill">0 镜</span>
               </div>
               <button id="btn-add-scene" class="btn btn-ghost btn-xs" type="button">+ 新增分镜</button>
@@ -217,30 +344,25 @@
           <section class="tab-pane" id="tab-audio">
             <div class="card">
               <div class="card-head">
-                <span class="card-title">配音引擎模式</span>
+                <span class="card-title">配音方式</span>
               </div>
               <div class="segmented" id="tts-mode-segment">
                 <button class="seg-btn active" data-tts-mode="browser" type="button">免费配音</button>
-                <button class="seg-btn" data-tts-mode="local-neural" type="button">本地AI真声</button>
-                <button class="seg-btn" data-tts-mode="cloud" type="button">云端API</button>
+                <button class="seg-btn" data-tts-mode="local-neural" type="button">本地真声</button>
+                <button class="seg-btn" data-tts-mode="cloud" type="button">云端接口</button>
                 <button class="seg-btn" data-tts-mode="custom" type="button">自录/上传</button>
               </div>
               <p class="hint-block" id="tts-mode-hint">
-                「免费配音」预览时使用系统语音零延迟试听，导出成片时默认自动调用本站内置的 19MB 免费中文神经网络语音直接写入 MP4！
+                预览使用系统语音零延迟朗读，导出成片默认自动调用本站 19MB 中文神经网络模型将人声直接写入 MP4。
               </p>
             </div>
 
             <div class="card" id="voice-selector-card">
               <div class="card-head">
-                <span class="card-title">选择配音音色</span>
+                <span class="card-title">配音音色</span>
                 <span class="badge-mini" id="active-voice-label">晓晓 · 温柔知性</span>
               </div>
               <div id="voice-grid" class="voice-grid"></div>
-
-              <div id="system-voice-override-box" class="form-row mt-12">
-                <label class="field-label" for="select-sys-voice">系统语音底层引擎（自动匹配最佳中文声库）</label>
-                <select id="select-sys-voice" class="select"></select>
-              </div>
 
               <div class="sliders-group mt-12">
                 <div class="slider-row">
@@ -265,6 +387,11 @@
                   <input id="range-voice-vol" type="range" min="0" max="100" step="5" value="100" />
                 </div>
               </div>
+
+              <div id="system-voice-override-box" class="form-row mt-12">
+                <label class="field-label" for="select-sys-voice">系统底层声库（可选）</label>
+                <select id="select-sys-voice" class="select"></select>
+              </div>
             </div>
 
             <div class="card hidden" id="custom-voice-card">
@@ -284,19 +411,19 @@
                 <button id="btn-clear-voice" class="btn btn-ghost btn-xs hidden" type="button">清除</button>
               </div>
               <audio id="custom-voice-player" class="mini-audio hidden" controls></audio>
-              <p class="hint-block">导入或录制的人声将自动与画面、背景音乐混音，并直接写入导出的视频文件中。</p>
+              <p class="hint-block">导入或录制的人声将自动与画面、背景音乐混音写入导出的视频。</p>
             </div>
 
             <div class="card">
               <div class="card-head">
-                <span class="card-title">智能背景音乐 (BGM)</span>
+                <span class="card-title">背景音乐 (BGM)</span>
                 <button id="btn-preview-bgm" class="btn btn-ghost btn-xs" type="button">试听配乐</button>
               </div>
               <div id="bgm-grid" class="bgm-grid"></div>
 
               <div class="custom-bgm-row mt-10">
                 <label class="btn btn-ghost btn-xs upload-btn-label">
-                  <span>+ 上传本地 MP3/WAV 配乐</span>
+                  <span>+ 导入本地音乐</span>
                   <input id="input-bgm-file" type="file" accept="audio/*" hidden />
                 </label>
                 <span id="custom-bgm-name" class="hint-text"></span>
@@ -313,32 +440,32 @@
               </div>
 
               <label class="toggle-row mt-10">
-                <span>人声出现时自动压低配乐（智能闪避）</span>
+                <span>人声出现时自动压低配乐（闪避）</span>
                 <input id="toggle-ducking" type="checkbox" checked />
                 <span class="toggle-switch"></span>
               </label>
             </div>
           </section>
 
-          <!-- TAB 3: 画幅与视觉包装 -->
+          <!-- TAB 3: 画幅与视觉 -->
           <section class="tab-pane" id="tab-visual">
             <div class="card">
               <div class="card-head">
-                <span class="card-title">视频画幅比例</span>
+                <span class="card-title">视频画幅与规格</span>
                 <span id="ratio-res-badge" class="badge-mini">720 × 1280</span>
               </div>
               <div id="ratio-grid" class="ratio-grid"></div>
 
               <div class="quality-grid mt-12">
                 <div>
-                  <span class="field-label">导出清晰度</span>
+                  <span class="field-label">清晰度</span>
                   <div class="segmented segmented-sm" id="quality-segment">
                     <button class="seg-btn active" data-quality="720" type="button">720P 高清</button>
                     <button class="seg-btn" data-quality="1080" type="button">1080P 超清</button>
                   </div>
                 </div>
                 <div>
-                  <span class="field-label">视频帧率</span>
+                  <span class="field-label">帧率</span>
                   <div class="segmented segmented-sm" id="fps-segment">
                     <button class="seg-btn active" data-fps="30" type="button">30 FPS</button>
                     <button class="seg-btn" data-fps="60" type="button">60 FPS</button>
@@ -349,47 +476,14 @@
 
             <div class="card">
               <div class="card-head">
-                <span class="card-title">动态视觉背景 / 导图板主题</span>
+                <span class="card-title">视觉主题 / 导图板底色</span>
               </div>
               <div id="theme-grid" class="theme-grid"></div>
             </div>
 
             <div class="card">
               <div class="card-head">
-                <span class="card-title">自定义画面素材（图片 / 视频）</span>
-                <button id="btn-clear-media" class="btn btn-ghost btn-xs hidden" type="button">清空素材</button>
-              </div>
-              <label id="media-dropzone" class="dropzone">
-                <input id="input-batch-media" type="file" accept="image/*,video/*" multiple hidden />
-                <svg class="ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                  <polyline points="17 8 12 3 7 8"/>
-                  <line x1="12" y1="3" x2="12" y2="15"/>
-                </svg>
-                <div class="dropzone-text">点击或拖入多张图片/视频，自动匹配各分镜</div>
-                <div class="dropzone-sub">支持 JPG / PNG / WebP / MP4，自动适配画幅并开启电影运镜</div>
-              </label>
-
-              <div class="sliders-group mt-10">
-                <div class="slider-row">
-                  <div class="slider-top">
-                    <label for="range-scrim">背景压暗遮罩（增强字幕清晰度）</label>
-                    <span id="val-scrim" class="slider-val">42%</span>
-                  </div>
-                  <input id="range-scrim" type="range" min="0" max="80" step="2" value="42" />
-                </div>
-              </div>
-
-              <label class="toggle-row mt-8">
-                <span>开启电影感 Ken Burns 推拉运镜</span>
-                <input id="toggle-kenburns" type="checkbox" checked />
-                <span class="toggle-switch"></span>
-              </label>
-            </div>
-
-            <div class="card">
-              <div class="card-head">
-                <span class="card-title">转场与花字字幕</span>
+                <span class="card-title">字幕与转场</span>
               </div>
 
               <div class="form-row">
@@ -404,15 +498,15 @@
               </div>
 
               <div class="form-row mt-10">
-                <span class="field-label">字幕花字风格</span>
+                <span class="field-label">字幕风格</span>
                 <div id="subtitle-style-grid" class="chip-grid"></div>
               </div>
 
               <div class="form-row mt-10">
-                <span class="field-label">字幕垂直位置</span>
+                <span class="field-label">字幕位置</span>
                 <div class="segmented segmented-sm" id="sub-pos-segment">
                   <button class="seg-btn" data-sub-pos="top" type="button">顶部</button>
-                  <button class="seg-btn" data-sub-pos="center" type="button">居中焦点</button>
+                  <button class="seg-btn" data-sub-pos="center" type="button">居中</button>
                   <button class="seg-btn active" data-sub-pos="bottom" type="button">底部安全区</button>
                 </div>
               </div>
@@ -420,7 +514,7 @@
               <div class="sliders-group mt-10">
                 <div class="slider-row">
                   <div class="slider-top">
-                    <label for="range-font-size">字幕字号比例</label>
+                    <label for="range-font-size">字幕字号</label>
                     <span id="val-font-size" class="slider-val">100%</span>
                   </div>
                   <input id="range-font-size" type="range" min="70" max="145" step="5" value="100" />
@@ -428,62 +522,96 @@
               </div>
             </div>
 
-            <div class="card">
-              <div class="card-head">
-                <span class="card-title">视频包装元素</span>
-              </div>
+            <!-- 折叠面板：标题、水印、声波包装 -->
+            <details class="drawer-card" open>
+              <summary><span>标题、声波与角标水印</span></summary>
+              <div class="drawer-body">
+                <label class="toggle-row">
+                  <span>顶部主标题栏</span>
+                  <input id="toggle-headline" type="checkbox" checked />
+                  <span class="toggle-switch"></span>
+                </label>
+                <div id="headline-inputs" class="stack-8 mt-8">
+                  <input id="input-headline" class="input" type="text" placeholder="输入视频顶部主标题" />
+                  <input id="input-subheadline" class="input" type="text" placeholder="副标题标签（背景/AI图模式显示）" />
+                </div>
 
-              <label class="toggle-row">
-                <span>顶部吸睛标题栏</span>
-                <input id="toggle-headline" type="checkbox" checked />
-                <span class="toggle-switch"></span>
-              </label>
-              <div id="headline-inputs" class="stack-8 mt-8">
-                <input id="input-headline" class="input" type="text" placeholder="主标题（如：3分钟彻底搞懂AI视频）" />
-                <input id="input-subheadline" class="input" type="text" placeholder="副标题标签（如：干货收藏 · 建议看完）" />
-              </div>
+                <label class="toggle-row mt-10">
+                  <span>音频律动频谱条</span>
+                  <input id="toggle-waveform" type="checkbox" checked />
+                  <span class="toggle-switch"></span>
+                </label>
 
-              <label class="toggle-row mt-10">
-                <span>动态音频律动频谱条</span>
-                <input id="toggle-waveform" type="checkbox" checked />
-                <span class="toggle-switch"></span>
-              </label>
-
-              <label class="toggle-row mt-10">
-                <span>角落自定义品牌水印</span>
-                <input id="toggle-watermark" type="checkbox" checked />
-                <span class="toggle-switch"></span>
-              </label>
-              <div id="watermark-inputs" class="mt-8">
-                <input id="input-watermark" class="input" type="text" value="@秒成片工坊" placeholder="输入你的账号名或水印文字" />
+                <label class="toggle-row mt-10">
+                  <span>角落品牌水印</span>
+                  <input id="toggle-watermark" type="checkbox" checked />
+                  <span class="toggle-switch"></span>
+                </label>
+                <div id="watermark-inputs" class="mt-8">
+                  <input id="input-watermark" class="input" type="text" value="@秒成片" placeholder="输入您的账号名或水印" />
+                </div>
               </div>
-            </div>
+            </details>
+
+            <!-- 折叠面板：批量导入本地实拍素材 -->
+            <details class="drawer-card">
+              <summary><span>批量导入本地图片 / 视频素材</span></summary>
+              <div class="drawer-body">
+                <div class="card-head">
+                  <span class="hint-text">拖入多张素材自动轮播匹配各镜</span>
+                  <button id="btn-clear-media" class="btn btn-ghost btn-xs hidden" type="button">清空素材</button>
+                </div>
+                <label id="media-dropzone" class="dropzone">
+                  <input id="input-batch-media" type="file" accept="image/*,video/*" multiple hidden />
+                  <svg class="ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                  </svg>
+                  <div class="dropzone-text">点击或拖入图片 / 视频素材</div>
+                  <div class="dropzone-sub">自动适配画幅并开启平滑推拉运镜</div>
+                </label>
+
+                <div class="sliders-group mt-10">
+                  <div class="slider-row">
+                    <div class="slider-top">
+                      <label for="range-scrim">画面压暗遮罩</label>
+                      <span id="val-scrim" class="slider-val">36%</span>
+                    </div>
+                    <input id="range-scrim" type="range" min="0" max="80" step="2" value="36" />
+                  </div>
+                </div>
+
+                <label class="toggle-row mt-8">
+                  <span>开启 Ken Burns 推拉运镜</span>
+                  <input id="toggle-kenburns" type="checkbox" checked />
+                  <span class="toggle-switch"></span>
+                </label>
+              </div>
+            </details>
           </section>
         </div>
       </aside>
 
-      <!-- 右侧：实时预览画布 + 分镜时间轴 -->
+      <!-- 右侧：清透建筑网格画布预览舞台 + 时间轴 -->
       <section class="panel-stage">
         <div class="stage-toolbar">
           <div class="stage-badges">
             <span id="stage-mode-tag" class="info-pill info-pill-gold">动态导图</span>
-            <span id="stage-ratio-tag" class="info-pill info-pill-accent">9:16 视频号/抖音</span>
+            <span id="stage-ratio-tag" class="info-pill info-pill-accent">9:16 竖屏</span>
             <span id="stage-res-tag" class="info-pill">720×1280 · 30fps</span>
-            <span id="stage-dur-tag" class="info-pill">总时长 0.0s</span>
+            <span id="stage-dur-tag" class="info-pill">0.0s</span>
           </div>
           <div class="stage-tools">
-            <button id="btn-toggle-safe" class="btn btn-ghost btn-xs" type="button" title="显示抖音/视频号UI遮挡安全区域参考线（不会写入成片）">
-              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/>
-              </svg>
-              <span>安全区参考</span>
+            <button id="btn-undo" class="icon-btn" type="button" title="撤销 (Ctrl+Z)" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
             </button>
-            <button id="btn-download-srt" class="btn btn-ghost btn-xs" type="button" title="导出标准 .srt 字幕文件">
-              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M4 6h16v12H4zM7 13h4M13 13h4M7 16h7"/>
-              </svg>
-              <span>导出字幕</span>
+            <button id="btn-redo" class="icon-btn" type="button" title="重做 (Ctrl+Y)" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
             </button>
+            <button id="btn-toggle-safe" class="btn btn-ghost btn-xs" type="button" title="平台安全区辅助线">安全区</button>
+            <button id="btn-save-cover" class="btn btn-ghost btn-xs" type="button" title="将当前预览帧保存为高清封面图 PNG">存封面</button>
+            <button id="btn-download-srt" class="btn btn-ghost btn-xs" type="button" title="导出标准 .srt 字幕文件">存字幕</button>
           </div>
         </div>
 
@@ -501,14 +629,14 @@
         <div class="stage-dock">
           <div class="transport-bar">
             <div class="transport-controls">
-              <button id="btn-prev-scene" class="icon-btn" type="button" title="上一分镜">
+              <button id="btn-prev-scene" class="icon-btn" type="button" title="上一镜">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
               </button>
               <button id="btn-play-pause" class="icon-btn icon-btn-play" type="button" title="播放 / 暂停 (空格)">
                 <svg id="ico-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5L8 5.5z"/></svg>
                 <svg id="ico-pause" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
               </button>
-              <button id="btn-next-scene" class="icon-btn" type="button" title="下一分镜">
+              <button id="btn-next-scene" class="icon-btn" type="button" title="下一镜">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
               </button>
               <button id="btn-restart" class="icon-btn" type="button" title="回到开头">
@@ -536,11 +664,30 @@
     </main>
   </div>
 
-  <!-- 弹窗 1：一键秒成片（视频渲染导出） -->
+  <!-- 弹窗 1：我的视频项目（按当前登录账号隔离） -->
+  <div id="projects-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="projects-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="projects-modal-title">我的视频项目</h2>
+        <button id="btn-close-projects" class="icon-btn" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="topic-row">
+          <input id="input-new-project-name" class="input" type="text" placeholder="输入新项目名称（可选）" />
+          <button id="btn-create-project" class="btn btn-primary btn-sm" type="button">+ 新建项目</button>
+        </div>
+        <div id="project-list" class="project-list mt-12"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 2：导出高清视频成片 -->
   <div id="export-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="export-modal-title">一键秒成片 · 导出视频</h2>
+        <h2 id="export-modal-title">导出成片</h2>
         <button id="btn-close-export" class="icon-btn" type="button" aria-label="关闭">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
@@ -550,27 +697,26 @@
         <div class="export-summary-grid" id="export-summary-grid"></div>
 
         <div id="export-browser-tts-box" class="callout callout-info mt-12">
-          <div class="callout-title">成片人声配音写入方式（默认已开启真实中文配音！）</div>
+          <div class="callout-title">人声配音写入方式（默认已开启中文配音）</div>
           <label class="radio-option">
             <input type="radio" name="browserExportAudio" value="local-neural" checked />
             <div>
-              <strong>内置免费 AI 神经网络中文配音写入成片（推荐 · 真声朗读 + 配乐）</strong>
-              <p>免 API Key、免权限弹窗！由本站同源超轻量中文语音模型（仅 19MB，首次几秒加载后永久缓存）逐镜合成清晰人声，精准对齐时长直接混入 MP4。</p>
+              <strong>内置免费中文神经网络配音写入成片（推荐 · 真声 + 配乐）</strong>
+              <p>免 Key 免弹窗，由本站内置 19MB 中文语音模型逐镜合成人声，自动对齐时长并混入 MP4（首次加载后永久缓存）。</p>
             </div>
           </label>
           <label class="radio-option">
             <input type="radio" name="browserExportAudio" value="bgm-only" />
             <div>
-              <strong>极速纯画面 + 配乐导出（不含人声朗读）</strong>
-              <p>跳过人声合成，仅导出动态画面、同步字幕和免版权背景音乐，适合后期自行配音。</p>
+              <strong>纯画面 + 配乐极速导出（不含人声朗读）</strong>
+              <p>跳过人声合成，仅导出动态画面、字幕与背景音乐，适合后期自行配音。</p>
             </div>
           </label>
-          <p class="callout-tip">提示：如网络无法直连模型下载，可在右上角「AI 引擎」填入国内直连的硅基流动 Key，或在「音色配乐」使用麦克风自录/上传人声。</p>
         </div>
 
         <div class="modal-actions">
           <button id="btn-cancel-export-config" class="btn btn-ghost" type="button">返回修改</button>
-          <button id="btn-start-export" class="btn btn-primary" type="button">立即生成成片</button>
+          <button id="btn-start-export" class="btn btn-primary" type="button">开始生成成片</button>
         </div>
       </div>
 
@@ -583,16 +729,16 @@
         <div class="progress-bar-track">
           <div id="export-progress-fill" class="progress-bar-fill" style="width: 0%"></div>
         </div>
-        <p class="hint-block text-center">渲染期间请保持当前页面处于前台，以确保视频帧率流畅不掉帧。</p>
+        <p class="hint-block text-center">渲染期间请保持页面位于前台，以保证帧率与音画同步。</p>
         <div class="modal-actions">
-          <button id="btn-abort-export" class="btn btn-ghost" type="button">取消渲染</button>
+          <button id="btn-abort-export" class="btn btn-ghost" type="button">取消</button>
         </div>
       </div>
 
       <div id="export-stage-done" class="modal-body hidden">
         <div class="done-banner">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
-          <span>视频已生成完毕！可立即预览或保存本地</span>
+          <span>成片已生成完毕，可立即预览或保存本地</span>
         </div>
         <div class="result-video-wrap">
           <video id="export-result-video" controls playsinline></video>
@@ -600,90 +746,88 @@
         <div id="export-result-meta" class="result-meta"></div>
         <div class="modal-actions">
           <button id="btn-export-again" class="btn btn-ghost" type="button">重新配置</button>
-          <button id="btn-result-srt" class="btn btn-secondary" type="button">下载 SRT 字幕</button>
-          <a id="btn-download-video" class="btn btn-primary" download="miaochengpian.mp4">保存视频到本地</a>
+          <button id="btn-result-cover" class="btn btn-ghost" type="button">保存封面</button>
+          <button id="btn-result-srt" class="btn btn-secondary" type="button">下载字幕</button>
+          <a id="btn-download-video" class="btn btn-primary" download="miaochengpian.mp4">保存视频</a>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 弹窗 2：AI 增强引擎配置（AI 生图 + 云端配音 + 大模型文案） -->
+  <!-- 弹窗 3：接口配置（可选） -->
   <div id="api-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="api-modal-title">
     <div class="modal-card modal-card-wide">
       <div class="modal-head">
-        <h2 id="api-modal-title">AI 增强引擎配置（生图 / 音色 / 文案 · 仅存本地）</h2>
+        <h2 id="api-modal-title">扩展接口配置（选填 · 仅存本地）</h2>
         <button id="btn-close-api" class="icon-btn" type="button" aria-label="关闭">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body">
         <p class="hint-block">
-          「动态导图模式」与「内置音色」完全免费免 Key 可用；填入 API Key 后可解锁国内高速<strong>硅基流动 Kolors/FLUX / 智谱 CogView AI 分镜生图</strong>、<strong>云端超拟真配音</strong>及<strong>大模型写稿</strong>。所有密钥仅保存在您的浏览器本地。
+          不填写任何密钥也可免费使用动态导图、内置中文配音与免费配图；填入自有密钥后可对接国内高速生图（硅基流动 Kolors / 智谱 CogView）、超拟真云端音色及大模型写稿。
         </p>
 
-        <!-- 1. AI 分镜生图 -->
         <div class="api-section mt-12">
-          <h3>1. AI 分镜生图接口（Text-to-Image）</h3>
+          <h3>1. AI 分镜生图接口</h3>
           <div class="form-grid-2 mt-8">
             <div class="form-row">
-              <label class="field-label" for="api-img-provider">生图引擎选择</label>
+              <label class="field-label" for="api-img-provider">生图引擎</label>
               <select id="api-img-provider" class="select">
                 <option value="pollinations">公益免费 AI 生图（免 Key · 自动中译英）</option>
-                <option value="siliconflow">硅基流动 SiliconFlow（国内直连 · Kolors/FLUX）</option>
+                <option value="siliconflow">硅基流动 SiliconFlow（国内直连 · Kolors）</option>
                 <option value="zhipu">智谱清言 CogView（国内直连 · cogview-3-flash）</option>
-                <option value="openai">OpenAI / 兼容 /v1/images/generations 接口</option>
+                <option value="openai">OpenAI / 兼容 /v1/images/generations</option>
               </select>
             </div>
             <div class="form-row">
-              <label class="field-label" for="api-img-model">生图模型名称</label>
-              <input id="api-img-model" class="input" type="text" placeholder="免 Key 模式留空默认最佳，或填 Kwai-Kolors/Kolors" />
+              <label class="field-label" for="api-img-model">模型名称</label>
+              <input id="api-img-model" class="input" type="text" placeholder="免 Key 留空默认，或填 Kwai-Kolors/Kolors" />
             </div>
           </div>
           <div class="form-row mt-8">
-            <label class="field-label" for="api-img-endpoint">生图接口地址（免 Key 模式可留空）</label>
+            <label class="field-label" for="api-img-endpoint">生图接口地址（免 Key 留空）</label>
             <input id="api-img-endpoint" class="input" type="text" placeholder="https://api.siliconflow.cn/v1/images/generations" />
           </div>
           <div class="form-row mt-8">
-            <label class="field-label" for="api-img-key">生图 API Key（免 Key 模式无需填写；留空可复用下方 TTS Key）</label>
+            <label class="field-label" for="api-img-key">生图 API Key</label>
             <input id="api-img-key" class="input" type="password" placeholder="sk-..." autocomplete="off" />
           </div>
         </div>
 
-        <!-- 2. 云端 AI 配音 -->
         <div class="api-section mt-12">
-          <h3>2. 云端 AI 配音接口（TTS）</h3>
+          <h3>2. 云端配音接口 (TTS)</h3>
           <div class="form-grid-2 mt-8">
             <div class="form-row">
-              <label class="field-label" for="api-tts-provider">配音服务商预设</label>
+              <label class="field-label" for="api-tts-provider">服务商预设</label>
               <select id="api-tts-provider" class="select">
                 <option value="siliconflow">硅基流动 SiliconFlow（国内直连推荐）</option>
-                <option value="openai">OpenAI TTS (tts-1 / gpt-4o-mini-tts)</option>
+                <option value="openai">OpenAI TTS (tts-1)</option>
                 <option value="azure">微软 Azure 神经语音 (晓晓/云希)</option>
-                <option value="custom">自定义 OpenAI 兼容 /audio/speech 接口</option>
+                <option value="custom">自定义 OpenAI 兼容接口</option>
               </select>
             </div>
             <div class="form-row">
-              <label class="field-label" for="api-tts-model">模型 / 区域 (Azure填Region如 eastasia)</label>
+              <label class="field-label" for="api-tts-model">模型 / 区域</label>
               <input id="api-tts-model" class="input" type="text" placeholder="FunAudioLLM/CosyVoice2-0.5B" />
             </div>
           </div>
           <div class="form-row mt-8">
-            <label class="field-label" for="api-tts-endpoint">配音接口地址 (Endpoint URL)</label>
+            <label class="field-label" for="api-tts-endpoint">配音接口地址</label>
             <input id="api-tts-endpoint" class="input" type="text" placeholder="https://api.siliconflow.cn/v1/audio/speech" />
           </div>
           <div class="form-row mt-8">
             <label class="field-label" for="api-tts-key">TTS API Key</label>
-            <input id="api-tts-key" class="input" type="password" placeholder="sk-... 或 Azure Subscription Key" autocomplete="off" />
+            <input id="api-tts-key" class="input" type="password" placeholder="sk-... 或 Azure Key" autocomplete="off" />
           </div>
           <div class="form-row mt-8">
-            <label class="field-label" for="api-tts-voice-override">自定义音色 ID（留空则自动跟随当前所选音色卡片）</label>
-            <input id="api-tts-voice-override" class="input" type="text" placeholder="如：FunAudioLLM/CosyVoice2-0.5B:alex 或 alloy" />
+            <label class="field-label" for="api-tts-voice-override">自定义音色 ID（留空自动匹配当前音色）</label>
+            <input id="api-tts-voice-override" class="input" type="text" placeholder="如：FunAudioLLM/CosyVoice2-0.5B:alex" />
           </div>
         </div>
 
-        <!-- 3. 大模型智能写稿与生图提示词润色 -->
         <div class="api-section mt-12">
-          <h3>3. 大模型写稿 & 提示词润色接口（可选 · OpenAI 兼容）</h3>
+          <h3>3. 大模型写稿与提示词润色（可选）</h3>
           <div class="form-grid-2 mt-8">
             <div class="form-row">
               <label class="field-label" for="api-llm-endpoint">Chat Completions 地址</label>
@@ -702,7 +846,7 @@
 
         <div class="modal-actions">
           <button id="btn-test-tts-api" class="btn btn-secondary" type="button">测试云端配音</button>
-          <button id="btn-clear-api" class="btn btn-ghost" type="button">清除配置</button>
+          <button id="btn-clear-api" class="btn btn-ghost" type="button">清除</button>
           <button id="btn-save-api" class="btn btn-primary" type="button">保存配置</button>
         </div>
       </div>
@@ -712,10 +856,11 @@
   <!-- Toast 轻提示 -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/templates.js?v=20261227f"></script>
-  <script src="js/audio-engine.js?v=20261227f"></script>
-  <script src="js/ai-image-engine.js?v=20261227f"></script>
-  <script src="js/video-engine.js?v=20261227f"></script>
-  <script src="js/app.js?v=20261227f"></script>
+  <script src="js/auth.js?v=20261228c"></script>
+  <script src="js/templates.js?v=20261228c"></script>
+  <script src="js/audio-engine.js?v=20261228c"></script>
+  <script src="js/ai-image-engine.js?v=20261228c"></script>
+  <script src="js/video-engine.js?v=20261228c"></script>
+  <script src="js/app.js?v=20261228c"></script>
 </body>
 </html>
