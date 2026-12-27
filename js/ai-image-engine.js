@@ -1,5 +1,5 @@
 /* ==========================================================================
-   秒成片 · AI 分镜自动生图引擎
+   秒成片 · AI 分镜自动生图引擎（含免费自动中译英视觉提示词增强 & 防限流重试）
    支持：免 Key 公益生图试玩 (Pollinations)、硅基流动 (Kolors/FLUX)、
    智谱清言 (CogView)、OpenAI 及任意兼容 /images/generations 接口
    ========================================================================== */
@@ -11,33 +11,131 @@ window.MCP = window.MCP || {};
 
   const IMAGE_PROVIDERS = {
     pollinations: {
-      name: '公益免费 AI 生图（免 Key 试玩）',
+      name: '公益免费 AI 生图（免 Key · 自动中译英）',
       needsKey: false,
+      prefersEnglish: true,
       endpoint: 'https://image.pollinations.ai/prompt/',
-      model: 'flux'
+      model: ''
     },
     siliconflow: {
-      name: '硅基流动 SiliconFlow（国内直连推荐）',
+      name: '硅基流动 SiliconFlow（国内直连 · 中文原画推荐）',
       needsKey: true,
+      prefersEnglish: false,
       endpoint: 'https://api.siliconflow.cn/v1/images/generations',
       model: 'Kwai-Kolors/Kolors'
     },
     zhipu: {
-      name: '智谱清言 CogView（国内直连）',
+      name: '智谱清言 CogView（国内直连 · 中文原画）',
       needsKey: true,
+      prefersEnglish: false,
       endpoint: 'https://open.bigmodel.cn/api/paas/v4/images/generations',
       model: 'cogview-3-flash'
     },
     openai: {
       name: 'OpenAI / 兼容生图接口',
       needsKey: true,
+      prefersEnglish: true,
       endpoint: 'https://api.openai.com/v1/images/generations',
       model: 'dall-e-3'
     }
   };
 
+  /** 常见中文影视角色/潮流服饰/热门镜头视觉术语预校正表，大幅提升翻译准确度 */
+  const VISUAL_GLOSSARY = [
+    ['火箭浣熊', 'Rocket Raccoon'],
+    ['灭霸', 'Thanos'],
+    ['雷神', 'Thor'],
+    ['托尼', 'Tony Stark Iron Man'],
+    ['钢铁侠', 'Iron Man'],
+    ['绿巨人', 'Hulk'],
+    ['蜘蛛侠', 'Spider-Man'],
+    ['美国队长', 'Captain America'],
+    ['孙悟空', 'Sun Wukong Monkey King'],
+    ['哪吒', 'Nezha'],
+    ['九号电动车', 'Ninebot electric scooter'],
+    ['电动车', 'electric scooter'],
+    ['锅盖头', 'bowl cut hairstyle'],
+    ['棕黄色', 'golden brown'],
+    ['紧身纯色短袖', 'tight solid-color t-shirt'],
+    ['紧身短袖', 'tight t-shirt'],
+    ['修身小脚牛仔裤', 'slim-fit skinny jeans'],
+    ['小脚牛仔裤', 'skinny jeans'],
+    ['豆豆鞋', 'driving loafer shoes'],
+    ['社会摇', 'viral humorous street swagger dance'],
+    ['吐舌头', 'sticking out tongue playfully'],
+    ['比双拇指点赞', 'giving double thumbs-up'],
+    ['比耶', 'making a V peace sign gesture'],
+    ['搓手', 'rubbing hands excitedly'],
+    ['甩头耍帅', 'tossing hair coolly sideways'],
+    ['特写镜头', 'cinematic close-up portrait shot'],
+    ['露营', 'scenic mountain camping'],
+    ['手冲咖啡', 'pour-over artisan coffee'],
+    ['咖啡探店', 'aesthetic specialty coffee shop interior'],
+    ['屏幕挂灯', 'modern monitor light bar on minimal desk'],
+    ['人体工学支架', 'ergonomic laptop stand on clean desk'],
+    ['深夜电台', 'cozy late night window city lights atmosphere'],
+    ['晚霞', 'glowing warm sunset sky']
+  ];
+
+  const translationCache = new Map();
+
+  function applyGlossaryPreHint(zhText) {
+    let out = String(zhText || '').replace(/\*/g, '').trim();
+    // 把已知专有名词保留为精准英文，防止机器翻译把“火箭”误译为 missile 或把“灭霸”误译为其他词
+    VISUAL_GLOSSARY.forEach(([zh, en]) => {
+      if (out.includes(zh)) {
+        out = out.split(zh).join(` ${en} `);
+      }
+    });
+    // 如果句中单独出现“火箭”且上下文有灭霸/雷神/绿巨人/浣熊，也修正为 Rocket Raccoon
+    if (/Thanos|Thor|Hulk|Rocket Raccoon/i.test(out) && out.includes('火箭')) {
+      out = out.split('火箭').join(' Rocket Raccoon ');
+    }
+    return out.replace(/\s+/g, ' ').trim();
+  }
+
+  /** 免费 CORS 跨域中译英（MyMemory API + 本地缓存），让英文优先的生图模型真正看懂中文文案 */
+  async function translateZhToEnFree(text) {
+    const pre = applyGlossaryPreHint(text);
+    // 如果已经几乎全是英文，直接返回
+    const zhCount = (pre.match(/[\u4e00-\u9fa5]/g) || []).length;
+    if (zhCount === 0) return pre;
+
+    if (translationCache.has(pre)) return translationCache.get(pre);
+
+    try {
+      const q = pre.slice(0, 380);
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=zh-CN|en`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        const translated = data && data.responseData && data.responseData.translatedText;
+        if (translated && typeof translated === 'string' && !/MYMEMORY WARNING/i.test(translated)) {
+          const cleanEn = translated
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .replace(/&amp;/g, '&')
+            .replace(/\s+/g, ' ')
+            .trim();
+          translationCache.set(pre, cleanEn);
+          return cleanEn;
+        }
+      }
+    } catch (e) {
+      console.warn('Free translation fallback:', e);
+    }
+    return pre;
+  }
+
   /** 将视频画幅比例映射为对应生图服务商支持的最佳尺寸 */
   function mapRatioToImageSize(ratio, provider) {
+    if (provider === 'pollinations') {
+      if (ratio === '9:16') return '512x896';
+      if (ratio === '16:9') return '896x512';
+      if (ratio === '3:4') return '640x832';
+      if (ratio === '4:3') return '832x640';
+      return '768x768';
+    }
     if (provider === 'openai') {
       if (ratio === '9:16' || ratio === '3:4') return '1024x1792';
       if (ratio === '16:9' || ratio === '4:3') return '1792x1024';
@@ -50,7 +148,7 @@ window.MCP = window.MCP || {};
       if (ratio === '4:3') return '1152x864';
       return '1024x1024';
     }
-    // siliconflow / pollinations
+    // siliconflow
     if (ratio === '9:16') return '768x1344';
     if (ratio === '16:9') return '1344x768';
     if (ratio === '3:4') return '768x1024';
@@ -58,20 +156,49 @@ window.MCP = window.MCP || {};
     return '1024x1024';
   }
 
-  /** 将任意远程图片安全转为同源 Blob URL + Image，防止 Canvas 导出污染 */
-  async function loadSafeImageFromUrl(url) {
-    // 优先通过 fetch -> Blob 转同源对象，确保 canvas.captureStream 100% 不报错
-    try {
+  function sleep(ms) {
+    return new Promise(r => setTimeout(r, ms));
+  }
+
+  /** 将远程图片安全转为同源 Blob URL + Image（支持对 402/429 瞬时限流自动退避重试一次） */
+  async function loadSafeImageFromUrl(url, retryOnRateLimit = true) {
+    const attempt = async () => {
       const res = await fetch(url, { mode: 'cors' });
-      if (res.ok) {
-        const blob = await res.blob();
-        const objectUrl = URL.createObjectURL(blob);
-        return await decodeImageElement(objectUrl);
+      if ((res.status === 402 || res.status === 429 || res.status === 503) && retryOnRateLimit) {
+        return { rateLimited: true, status: res.status };
       }
-    } catch (e) {
-      // 回退到 crossOrigin anonymous
+      if (!res.ok) {
+        throw new Error(`生图服务返回 HTTP ${res.status}`);
+      }
+      const ctype = (res.headers.get('content-type') || '').toLowerCase();
+      if (ctype && !ctype.startsWith('image/')) {
+        throw new Error('生图服务未返回有效图片格式');
+      }
+      const blob = await res.blob();
+      if (blob.size < 1500) {
+        throw new Error('生成的图片数据异常');
+      }
+      const objectUrl = URL.createObjectURL(blob);
+      const decoded = await decodeImageElement(objectUrl);
+      return { rateLimited: false, ...decoded };
+    };
+
+    try {
+      const first = await attempt();
+      if (first.rateLimited) {
+        await sleep(4500);
+        const second = await attempt();
+        if (second.rateLimited) {
+          throw new Error('公益免费生图当前排队限流（HTTP ' + second.status + '），请稍等几秒重试，或在「AI 引擎」切换硅基流动/智谱生图接口');
+        }
+        return second;
+      }
+      return first;
+    } catch (err) {
+      // 仅对网络 CORS 失败回退 crossOrigin img，不对明确 HTTP 限流错误吞错
+      if (err && /HTTP|限流|图片/.test(err.message)) throw err;
+      return await decodeImageElement(url, true);
     }
-    return await decodeImageElement(url, true);
   }
 
   function decodeImageElement(src, useCors = false) {
@@ -79,7 +206,7 @@ window.MCP = window.MCP || {};
       const img = new Image();
       if (useCors) img.crossOrigin = 'anonymous';
       img.onload = () => resolve({ img, url: src });
-      img.onerror = () => reject(new Error('图片加载失败（可能受网络或跨域限制）'));
+      img.onerror = () => reject(new Error('图片加载失败（可能受网络或限流影响）'));
       img.src = src;
     });
   }
@@ -94,26 +221,50 @@ window.MCP = window.MCP || {};
   }
 
   class AIImageEngine {
-    /**
-     * 组合分镜提示词（融合当前分镜文案 + 视觉画风 + 全局角色一致性锚点）
-     */
-    buildPrompt(sceneText, styleObj, consistencyAnchor, ratio) {
+    /** 构造原生中文提示词（用于硅基流动 Kolors、智谱 CogView 等中文原生生图模型） */
+    buildChinesePrompt(sceneText, styleObj, consistencyAnchor, ratio) {
       const cleanScene = (sceneText || '').replace(/\*/g, '').trim();
       const stylePrompt = (styleObj && styleObj.promptSuffix) || '电影级写实摄影，细节丰富，光影层次分明，无文字水印';
       const anchor = (consistencyAnchor || '').trim();
       const orient = (ratio === '9:16' || ratio === '3:4') ? '竖屏构图' : (ratio === '1:1' ? '居中方形构图' : '宽银幕横屏构图');
 
-      const parts = [];
-      if (anchor) parts.push(`主体与造型设定：${anchor}`);
-      parts.push(`画面内容：${cleanScene}`);
-      parts.push(`画面风格：${stylePrompt}，${orient}，画面纯净无多余字幕和水印`);
-      return parts.join('。');
+      const parts = [cleanScene];
+      if (anchor) parts.push(anchor);
+      parts.push(`${stylePrompt}，${orient}，画面纯净无多余字幕和水印`);
+      return parts.filter(Boolean).join('，');
     }
 
-    /** 可选：若用户配置了 LLM，将中文分镜智能润色为高质量绘图 Prompt */
+    /** 构造高质量英文视觉提示词（用于 Pollinations / FLUX / OpenAI 等英文优先模型） */
+    async buildEnglishVisualPrompt(sceneText, styleObj, consistencyAnchor, ratio, apiConfig) {
+      const cleanScene = (sceneText || '').replace(/\*/g, '').trim();
+      const anchor = (consistencyAnchor || '').trim();
+      const enStyle = (styleObj && styleObj.enPromptSuffix) || 'photorealistic cinematic film still, 8k, dramatic lighting, no text';
+      const orient = (ratio === '9:16' || ratio === '3:4') ? 'vertical portrait framing' : (ratio === '1:1' ? 'square centered framing' : 'wide cinematic 16:9 framing');
+
+      // 优先使用已配置的大模型把中文剧本改写成电影分镜英文 Prompt
+      const llmPrompt = await this.optimizePromptWithLLM(
+        anchor ? `${cleanScene} (Character & outfit consistency: ${anchor})` : cleanScene,
+        apiConfig,
+        true
+      );
+      if (llmPrompt) {
+        return `${llmPrompt}, ${enStyle}, ${orient}`.slice(0, 480);
+      }
+
+      // 零 Key 模式：用术语预校正 + MyMemory 免费翻译自动转为精准英文视觉描述
+      const enScene = await translateZhToEnFree(cleanScene);
+      const enAnchor = anchor ? await translateZhToEnFree(anchor) : '';
+      const parts = [enScene];
+      if (enAnchor) parts.push(enAnchor);
+      parts.push(enStyle);
+      parts.push(orient);
+      return parts.filter(Boolean).join(', ').slice(0, 480);
+    }
+
+    /** 可选：若用户配置了 LLM，将中文分镜智能改写为精准画面描述 */
     async optimizePromptWithLLM(rawPrompt, apiConfig, isEnglishPreferred) {
       const llmKey = apiConfig && (apiConfig.llmKey || apiConfig.ttsKey || apiConfig.imgKey);
-      if (!llmKey || !apiConfig.llmEndpoint) return rawPrompt;
+      if (!llmKey || !apiConfig.llmEndpoint) return null;
       try {
         const res = await fetch(apiConfig.llmEndpoint, {
           method: 'POST',
@@ -127,20 +278,20 @@ window.MCP = window.MCP || {};
               {
                 role: 'system',
                 content: isEnglishPreferred
-                  ? 'Convert the user scene description into one concise, vivid English text-to-image prompt with camera framing, lighting, character consistency, and zero text/watermarks. Return only the prompt.'
-                  : '将用户的分镜描述改写为一条画面感极强、主体明确、构图与光影清晰的中文 AI 绘图提示词，避免出现水印或乱码文字。只返回提示词本身。'
+                  ? 'You are a movie storyboard prompt engineer. Turn the Chinese scene narration into one concrete, vivid English visual scene prompt describing visible characters, actions, costumes, camera shot, and setting (under 55 words, zero text/watermarks). Return only the English prompt.'
+                  : '你是电影分镜绘图提示词专家。把用户的口播文案改写为一条画面具体、人物造型清晰、光影和镜头感强的中文生图提示词，不要出现字幕或水印。只返回提示词本身。'
               },
               { role: 'user', content: rawPrompt }
             ],
-            temperature: 0.6
+            temperature: 0.55
           })
         });
-        if (!res.ok) return rawPrompt;
+        if (!res.ok) return null;
         const data = await res.json();
         const text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-        return (text && text.trim()) || rawPrompt;
+        return (text && text.trim()) || null;
       } catch (e) {
-        return rawPrompt;
+        return null;
       }
     }
 
@@ -157,20 +308,28 @@ window.MCP = window.MCP || {};
       } = opts;
 
       const provider = (apiConfig && apiConfig.imgProvider) || 'pollinations';
+      const provMeta = IMAGE_PROVIDERS[provider] || IMAGE_PROVIDERS.pollinations;
       const sizeStr = mapRatioToImageSize(ratio, provider);
       const [wStr, hStr] = sizeStr.split('x');
-      const basePrompt = (customPrompt && customPrompt.trim())
-        ? customPrompt.trim()
-        : this.buildPrompt(sceneText, styleObj, consistencyAnchor, ratio);
+      const sourceText = (customPrompt && customPrompt.trim()) ? customPrompt.trim() : sceneText;
 
-      // Pollinations 对英文/简洁提示词兼容性更佳，如配了 LLM 自动优化
-      const finalPrompt = await this.optimizePromptWithLLM(basePrompt, apiConfig, provider === 'pollinations');
+      let finalPrompt;
+      if (provMeta.prefersEnglish) {
+        finalPrompt = await this.buildEnglishVisualPrompt(sourceText, styleObj, consistencyAnchor, ratio, apiConfig);
+      } else {
+        const zhRaw = this.buildChinesePrompt(sourceText, styleObj, consistencyAnchor, ratio);
+        finalPrompt = (await this.optimizePromptWithLLM(zhRaw, apiConfig, false)) || zhRaw;
+      }
 
       if (provider === 'pollinations') {
-        const model = (apiConfig && apiConfig.imgModel) || 'flux';
+        const rawModel = (apiConfig && apiConfig.imgModel && apiConfig.imgModel.trim()) || '';
+        const model = rawModel.toLowerCase() === 'flux' || rawModel.toLowerCase() === 'default' ? '' : rawModel;
         const usedSeed = seed || Math.floor(Math.random() * 999999);
-        const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(finalPrompt)}?width=${wStr}&height=${hStr}&model=${encodeURIComponent(model)}&seed=${usedSeed}&nologo=true&enhance=true`;
-        const { img, url: safeUrl } = await loadSafeImageFromUrl(url);
+        let url = `https://image.pollinations.ai/prompt/${encodeURIComponent(finalPrompt)}?width=${wStr}&height=${hStr}&seed=${usedSeed}&nologo=true`;
+        if (model) {
+          url += `&model=${encodeURIComponent(model)}`;
+        }
+        const { img, url: safeUrl } = await loadSafeImageFromUrl(url, true);
         return {
           type: 'image',
           url: safeUrl,
@@ -181,15 +340,14 @@ window.MCP = window.MCP || {};
         };
       }
 
-      // 需 API Key 的专业生图接口（硅基流动 / 智谱 / OpenAI 兼容）
+      // 专业中文/多语生图 API（硅基流动 / 智谱 / OpenAI 兼容）
       const key = apiConfig && (apiConfig.imgKey || apiConfig.ttsKey);
       if (!key) {
         throw new Error('请先点击顶部「AI 引擎」填写 AI 生图 API Key，或切换为「公益免费 AI 生图（免 Key）」');
       }
 
-      const def = IMAGE_PROVIDERS[provider] || IMAGE_PROVIDERS.siliconflow;
-      const endpoint = (apiConfig && apiConfig.imgEndpoint && apiConfig.imgEndpoint.trim()) || def.endpoint;
-      const model = (apiConfig && apiConfig.imgModel && apiConfig.imgModel.trim()) || def.model;
+      const endpoint = (apiConfig && apiConfig.imgEndpoint && apiConfig.imgEndpoint.trim()) || provMeta.endpoint;
+      const model = (apiConfig && apiConfig.imgModel && apiConfig.imgModel.trim()) || provMeta.model;
 
       const payload = {
         model,
@@ -226,9 +384,7 @@ window.MCP = window.MCP || {};
 
       const data = await res.json();
       const first = (data.images && data.images[0]) || (data.data && data.data[0]);
-      if (!first) {
-        throw new Error('接口未返回有效图片数据');
-      }
+      if (!first) throw new Error('接口未返回有效图片数据');
 
       let safeUrl;
       let img;
@@ -238,7 +394,7 @@ window.MCP = window.MCP || {};
         safeUrl = decoded.url;
         img = decoded.img;
       } else if (first.url) {
-        const decoded = await loadSafeImageFromUrl(first.url);
+        const decoded = await loadSafeImageFromUrl(first.url, false);
         safeUrl = decoded.url;
         img = decoded.img;
       } else {

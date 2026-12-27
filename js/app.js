@@ -21,7 +21,7 @@
     return {
       imgProvider: 'pollinations',
       imgEndpoint: '',
-      imgModel: 'flux',
+      imgModel: '',
       imgKey: '',
       ttsProvider: 'siliconflow',
       ttsEndpoint: 'https://api.siliconflow.cn/v1/audio/speech',
@@ -187,7 +187,7 @@
           ...state,
           apiConfig: undefined,
           infographicDeck: undefined,
-          scenes: state.scenes.map(s => ({ id: s.id, text: s.text, duration: s.duration }))
+          scenes: state.scenes.map(s => ({ id: s.id, text: s.text, duration: s.duration, imagePrompt: s.imagePrompt || '' }))
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
       } catch (e) { /* ignore */ }
@@ -552,6 +552,7 @@
     try {
       const media = await aiImageEngine.generateSceneImage({
         sceneText: sc.text,
+        customPrompt: sc.imagePrompt || '',
         styleObj,
         consistencyAnchor: state.consistencyAnchor,
         ratio: state.ratio,
@@ -620,6 +621,7 @@
       try {
         const media = await aiImageEngine.generateSceneImage({
           sceneText: state.scenes[i].text,
+          customPrompt: state.scenes[i].imagePrompt || '',
           styleObj,
           consistencyAnchor: state.consistencyAnchor,
           ratio: state.ratio,
@@ -630,6 +632,11 @@
         okCount++;
         renderSceneList();
         jumpToScene(i);
+        // 公益免费接口自动间隔 3.5 秒，避免触发单 IP 并发限流
+        if (provider === 'pollinations' && i < state.scenes.length - 1 && !batchGenCancelFlag) {
+          $('ai-gen-progress-text').textContent = `已完成第 ${i + 1} 镜，冷却 3 秒防限流后继续第 ${i + 2} 镜...`;
+          await new Promise(r => setTimeout(r, 3500));
+        }
       } catch (err) {
         showToast(`第 ${i + 1} 镜生图失败：${err.message}`, 'error');
         break;
@@ -703,6 +710,9 @@
           </div>
         </div>
         <textarea class="scene-text-input" rows="2">${escapeHtml(sc.text)}</textarea>
+        <div class="scene-prompt-row ${state.renderMode === 'ai-image' || sc.imagePrompt ? '' : 'hidden'}">
+          <input class="scene-prompt-input" type="text" value="${escapeHtml(sc.imagePrompt || '')}" placeholder="可选画面描述（留空则自动将本镜文案译为英文精准生图）" />
+        </div>
         <div class="scene-media-bar">
           <div class="scene-media-tag">${mediaHtml}</div>
           <div class="scene-media-btns">
@@ -729,6 +739,14 @@
       txtEl.addEventListener('focus', () => {
         if (!isPlaying) jumpToScene(idx);
       });
+
+      const promptInput = card.querySelector('.scene-prompt-input');
+      if (promptInput) {
+        promptInput.addEventListener('input', () => {
+          sc.imagePrompt = promptInput.value;
+          scheduleSaveDraft();
+        });
+      }
 
       const durEl = card.querySelector('.scene-dur-input');
       durEl.addEventListener('change', () => {

@@ -319,37 +319,43 @@ window.MCP = window.MCP || {};
     }
   ];
 
-  /** AI 分镜生图 6 大风格预设 */
+  /** AI 分镜生图 6 大风格预设（中英双语提示词，自动适配中文原生模型与英文生图模型） */
   const IMAGE_STYLES = [
     {
       id: 'cinematic',
       name: '写实电影',
-      promptSuffix: '电影级实拍写实摄影，35mm电影镜头，自然真实光影，超清8K细节，人物鲜明不混淆'
+      promptSuffix: '电影级实拍写实摄影，35mm电影镜头，自然真实光影，超清8K细节，人物鲜明不混淆',
+      enPromptSuffix: 'photorealistic cinematic live-action movie still, 35mm film lens, realistic lighting, ultra detailed 8k, crisp clear subjects, no text, no watermark'
     },
     {
       id: '3d-render',
       name: '3D 动画大片',
-      promptSuffix: '3D电影渲染质感，虚幻引擎5，体积光影，精致材质，电影级景深'
+      promptSuffix: '3D电影渲染质感，虚幻引擎5，体积光影，精致材质，电影级景深',
+      enPromptSuffix: '3D cinematic animation render, Unreal Engine 5, Pixar movie quality, volumetric lighting, rich textures, shallow depth of field, no text'
     },
     {
       id: 'anime',
       name: '精致动漫',
-      promptSuffix: '新海诚风格高质量剧场版动漫插画，绚丽通透光影，细腻线条，鲜明色彩'
+      promptSuffix: '新海诚风格高质量剧场版动漫插画，绚丽通透光影，细腻线条，鲜明色彩',
+      enPromptSuffix: 'high-detail theatrical anime film illustration, Makoto Shinkai aesthetic, luminous lighting, vibrant colors, crisp linework, no text'
     },
     {
       id: 'guofeng-art',
       name: '国风厚涂',
-      promptSuffix: '东方美学国风插画，工笔重彩与水墨意境结合，电影构图，唯美大气'
+      promptSuffix: '东方美学国风插画，工笔重彩与水墨意境结合，电影构图，唯美大气',
+      enPromptSuffix: 'traditional Chinese guofeng digital painting, ink wash and rich mineral colors, atmospheric eastern aesthetics, poetic cinematic composition, no text'
     },
     {
       id: 'cyber-art',
       name: '赛博朋克',
-      promptSuffix: '赛博朋克科幻视觉，霓虹光晕，雨夜反光，高对比电影质感'
+      promptSuffix: '赛博朋克科幻视觉，霓虹光晕，雨夜反光，高对比电影质感',
+      enPromptSuffix: 'cyberpunk sci-fi cinema still, glowing neon lights, wet street reflections, futuristic atmosphere, dramatic contrast, 8k, no text'
     },
     {
       id: 'editorial',
       name: '扁平杂志',
-      promptSuffix: '现代极简扁平矢量插画，高级杂志配色，干净构图，视觉冲击力强'
+      promptSuffix: '现代极简扁平矢量插画，高级杂志配色，干净构图，视觉冲击力强',
+      enPromptSuffix: 'modern minimalist editorial vector illustration, clean bold colors, magazine cover composition, crisp geometric shapes, no text'
     }
   ];
 
