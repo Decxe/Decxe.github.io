@@ -594,14 +594,18 @@ window.MCP = window.MCP || {};
     }));
   }
 
-  /** 根据字数和语速估算单镜最佳展示时长（秒） */
+  /** 根据字数、标点停顿和语速精准估算单镜最佳展示时长（秒），防止切镜吞字 */
   function estimateSceneDuration(text, rate) {
     const pure = (text || '').replace(/\*/g, '').trim();
     const chineseChars = (pure.match(/[\u4e00-\u9fa5]/g) || []).length;
     const latinWords = (pure.replace(/[\u4e00-\u9fa5]/g, ' ').match(/[A-Za-z0-9]+/g) || []).length;
-    const baseSec = chineseChars / 4.2 + latinWords / 2.6 + 0.65;
-    const adjusted = baseSec / (rate || 1.0);
-    return Math.round(Math.max(2.0, Math.min(14, adjusted)) * 10) / 10;
+    const minorPunct = (pure.match(/[，,、；;：:+＋]/g) || []).length;
+    const majorPunct = (pure.match(/[。！？!?]/g) || []).length;
+
+    // 真实中文神经配音约 3.45 字/秒、英文 2.2 词/秒，计入标点停顿 + 起播延迟与句尾换气留白
+    const speakSec = chineseChars / 3.45 + latinWords / 2.2 + minorPunct * 0.22 + majorPunct * 0.30;
+    const adjusted = speakSec / Math.max(0.7, Number(rate) || 1.0) + 0.95;
+    return Math.round(Math.max(2.4, Math.min(28, adjusted)) * 10) / 10;
   }
 
   /* ========================================================================

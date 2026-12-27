@@ -31,6 +31,10 @@ window.MCP = window.MCP || {};
       this.micStream = null;
       this.micChunks = [];
 
+      // 浏览器语音实时播报状态追踪（用于防切镜吞字）
+      this.speechToken = 0;
+      this.activeSpeech = null; // { token, startedAt, finishedAt, isDone, maxHoldUntil, utterance }
+
       this._initSystemVoices();
     }
 
@@ -95,13 +99,18 @@ window.MCP = window.MCP || {};
       return byLang || this.systemVoices[0];
     }
 
-    /** 浏览器原生语音朗读单句 */
+    /** 浏览器原生语音朗读单句（带完成态追踪，防止切镜时掐断最后几个字） */
     speakBrowser(text, profile, opts = {}) {
-      if (!('speechSynthesis' in window)) return;
+      if (!('speechSynthesis' in window)) return null;
       const clean = (text || '').replace(/\*/g, '').trim();
-      if (!clean) return;
+      if (!clean) return null;
       try {
-        window.speechSynthesis.cancel();
+        const forceCancel = opts.forceCancel !== false;
+        if (forceCancel) {
+          window.speechSynthesis.cancel();
+        }
+        const token = ++this.speechToken;
+        const rate = opts.rate || (profile && profile.defaultRate) || 1.05;
         const utt = new SpeechSynthesisUtterance(clean);
         const voice = this.matchSystemVoice(profile, opts.sysVoiceOverride);
         if (voice) {
@@ -110,16 +119,72 @@ window.MCP = window.MCP || {};
         } else {
           utt.lang = (profile && profile.lang) || 'zh-CN';
         }
-        utt.rate = opts.rate || (profile && profile.defaultRate) || 1.05;
+        utt.rate = rate;
         utt.pitch = opts.pitch || (profile && profile.defaultPitch) || 1.0;
         utt.volume = typeof opts.volume === 'number' ? opts.volume : 1.0;
+
+        const now = performance.now();
+        const estMs = Math.max(5000, ((clean.length / 2.2) / Math.max(0.7, rate)) * 1000 + 3500);
+        const tracker = {
+          token,
+          started: false,
+          startedAt: now,
+          finishedAt: 0,
+          isDone: false,
+          maxHoldUntil: now + estMs,
+          utterance: utt
+        };
+        this.activeSpeech = tracker;
+
+        utt.onstart = () => {
+          tracker.started = true;
+        };
+
+        const markDone = () => {
+          if (tracker.isDone) return;
+          tracker.isDone = true;
+          tracker.finishedAt = performance.now();
+          if (typeof opts.onEnd === 'function' && this.speechToken === token) {
+            opts.onEnd(tracker);
+          }
+        };
+
+        utt.onend = markDone;
+        utt.onerror = markDone;
+
         window.speechSynthesis.speak(utt);
+        return tracker;
       } catch (e) {
         console.warn('Browser TTS error:', e);
+        return null;
       }
     }
 
+    /** 检查当前分镜的浏览器语音是否仍在朗读或尚在句尾换气缓冲中 */
+    isBrowserSpeechHolding(tailPadMs = 260) {
+      const sp = this.activeSpeech;
+      if (!sp) return false;
+      const now = performance.now();
+      if (now > sp.maxHoldUntil) {
+        sp.isDone = true;
+        return false;
+      }
+      if (!sp.isDone) {
+        const synth = window.speechSynthesis;
+        const synthBusy = !!(synth && (synth.speaking || synth.pending));
+        // 若超过 1.2 秒既未触发 onstart 且浏览器语音队列也未在播报（如无声库/被拦截），直接放行避免卡顿
+        if (!sp.started && !synthBusy && (now - sp.startedAt) > 1200) {
+          sp.isDone = true;
+          return false;
+        }
+        return true;
+      }
+      return (now - sp.finishedAt) < tailPadMs;
+    }
+
     stopBrowserSpeech() {
+      this.speechToken++;
+      this.activeSpeech = null;
       if ('speechSynthesis' in window) {
         try {
           window.speechSynthesis.cancel();

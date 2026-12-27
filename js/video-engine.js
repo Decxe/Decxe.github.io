@@ -1442,7 +1442,7 @@ window.MCP = window.MCP || {};
           sceneVoiceBuffers.push(buf);
           if (buf && buf.duration) {
             hasVoiceAudio = true;
-            scenes[i].duration = Math.max(scenes[i].duration, Math.round((buf.duration + 0.35) * 10) / 10);
+            scenes[i].duration = Math.max(scenes[i].duration, Math.round((buf.duration + 0.45) * 10) / 10);
           }
         }
       } else if (state.ttsMode === 'custom' && audioEngine.customVoiceBuffer) {
@@ -1498,12 +1498,13 @@ window.MCP = window.MCP || {};
 
       const startAudioTime = exportAudioCtx.currentTime + 0.08;
 
+      const bgmScheduleDur = tabCaptureStream ? totalDuration + 10 : totalDuration;
       const bgmHandle = audioEngine.scheduleBGM(
         exportAudioCtx,
         destNode,
         state.bgmId,
         startAudioTime,
-        totalDuration,
+        bgmScheduleDur,
         state.bgmVolume / 100,
         state.bgmDucking,
         hasVoiceAudio
@@ -1631,37 +1632,51 @@ window.MCP = window.MCP || {};
 
         this.renderFrame(exportCanvas, renderState, 0, { showSafeGuide: false });
         recorder.start(200);
-        const wallStart = performance.now();
+        let virtualElapsed = 0;
+        let lastFrameWall = performance.now();
 
         const step = () => {
           if (finished) return;
-          const elapsed = (performance.now() - wallStart) / 1000;
+          const nowWall = performance.now();
+          const dt = Math.min(0.1, Math.max(0, (nowWall - lastFrameWall) / 1000));
+          lastFrameWall = nowWall;
 
-          if (tabCaptureStream && state.ttsMode === 'browser') {
-            const loc = this.locateScene(scenes, elapsed);
-            if (loc.index !== lastSpokenIdx && elapsed < totalDuration) {
-              lastSpokenIdx = loc.index;
-              audioEngine.speakBrowser(scenes[loc.index].text, profile, {
+          let nextElapsed = virtualElapsed + dt;
+
+          // 捕获系统人声导出模式：等当前分镜语音完全念完 + 0.25s 换气留白后再切镜/结束，彻底防止吞字
+          if (tabCaptureStream && state.ttsMode === 'browser' && (state.voiceVolume || 100) > 0) {
+            const curLoc = this.locateScene(scenes, virtualElapsed);
+            if (curLoc.index !== lastSpokenIdx && virtualElapsed < totalDuration) {
+              lastSpokenIdx = curLoc.index;
+              audioEngine.speakBrowser(scenes[curLoc.index].text, profile, {
                 rate: state.voiceRate,
                 pitch: state.voicePitch,
                 volume: (state.voiceVolume || 100) / 100,
-                sysVoiceOverride: state.sysVoiceOverride
+                sysVoiceOverride: state.sysVoiceOverride,
+                forceCancel: false
               });
+            }
+
+            const curEnd = sceneStarts[curLoc.index] + Math.max(0.5, Number(scenes[curLoc.index].duration) || 3);
+            if (nextElapsed >= curEnd - 0.04 && audioEngine.isBrowserSpeechHolding(260)) {
+              nextElapsed = Math.min(virtualElapsed, curEnd - 0.04);
             }
           }
 
-          if (elapsed >= totalDuration) {
+          virtualElapsed = nextElapsed;
+
+          if (virtualElapsed >= totalDuration) {
             this.renderFrame(exportCanvas, renderState, totalDuration, { showSafeGuide: false });
             report(98, '正在封装高清视频文件...');
             setTimeout(() => {
               if (recorder.state !== 'inactive') recorder.stop();
-            }, 140);
+            }, 180);
             return;
           }
 
-          this.renderFrame(exportCanvas, renderState, elapsed, { showSafeGuide: false });
-          const pct = 20 + (elapsed / totalDuration) * 76;
-          report(pct, `正在逐帧渲染 ${W}×${H} 成片 (${elapsed.toFixed(1)}s / ${totalDuration.toFixed(1)}s)...`);
+          this.renderFrame(exportCanvas, renderState, virtualElapsed, { showSafeGuide: false });
+          const pct = 20 + (virtualElapsed / totalDuration) * 76;
+          report(pct, `正在逐帧渲染 ${W}×${H} 成片 (${virtualElapsed.toFixed(1)}s / ${totalDuration.toFixed(1)}s)...`);
           rafId = requestAnimationFrame(step);
         };
 

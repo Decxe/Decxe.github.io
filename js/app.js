@@ -320,23 +320,48 @@
       }
     });
 
+    let lastTickWall = performance.now();
+
     const tick = () => {
       if (!isPlaying) return;
-      const elapsed = (performance.now() - playStartWall) / 1000;
-      currentTime = playStartOffset + elapsed;
+      const nowWall = performance.now();
+      const dt = Math.min(0.1, Math.max(0, (nowWall - lastTickWall) / 1000));
+      lastTickWall = nowWall;
+
       const tot = getTotalDuration();
+      const curLoc = renderer.locateScene(state.scenes, currentTime);
+
+      // 首次进入该分镜时触发朗读
+      if (curLoc.index !== lastPreviewSpokenIdx) {
+        lastPreviewSpokenIdx = curLoc.index;
+        triggerScenePreviewVoice(state.scenes[curLoc.index], false);
+      }
+
+      // 计算当前分镜的结束时间点
+      let sceneEnd = 0;
+      for (let i = 0; i <= curLoc.index; i++) {
+        sceneEnd += Math.max(0.5, Number(state.scenes[i].duration) || 3);
+      }
+
+      let nextTime = currentTime + dt;
+
+      // 防切镜吞字核心机制：如果浏览器语音仍在念本镜的最后几个字，平滑停留在本镜末尾直到念完 + 0.24s 换气留白
+      if (
+        state.ttsMode === 'browser' &&
+        state.voiceVolume > 0 &&
+        nextTime >= sceneEnd - 0.04 &&
+        audioEngine.isBrowserSpeechHolding(240)
+      ) {
+        nextTime = Math.min(currentTime, sceneEnd - 0.04);
+      }
+
+      currentTime = nextTime;
 
       if (currentTime >= tot) {
         currentTime = tot;
         drawCurrentFrame();
         stopPlayback();
         return;
-      }
-
-      const loc = renderer.locateScene(state.scenes, currentTime);
-      if (loc.index !== lastPreviewSpokenIdx) {
-        lastPreviewSpokenIdx = loc.index;
-        triggerScenePreviewVoice(state.scenes[loc.index]);
       }
 
       drawCurrentFrame();
@@ -346,7 +371,7 @@
     rafHandle = requestAnimationFrame(tick);
   }
 
-  function triggerScenePreviewVoice(scene) {
+  function triggerScenePreviewVoice(scene, forceCancel = true) {
     if (!scene || !scene.text || state.voiceVolume <= 0) return;
     const profile = TPL.VOICE_PROFILES.find(v => v.id === state.voiceId) || TPL.VOICE_PROFILES[0];
 
@@ -355,7 +380,8 @@
         rate: state.voiceRate,
         pitch: state.voicePitch,
         volume: state.voiceVolume / 100,
-        sysVoiceOverride: state.sysVoiceOverride
+        sysVoiceOverride: state.sysVoiceOverride,
+        forceCancel
       });
     } else if (state.ttsMode === 'cloud' && state.apiConfig && state.apiConfig.ttsKey) {
       audioEngine
@@ -1488,6 +1514,12 @@
     $('range-rate').addEventListener('input', e => {
       state.voiceRate = parseFloat(e.target.value);
       $('val-rate').textContent = state.voiceRate.toFixed(2) + 'x';
+      // 调节语速时同步重算各分镜推荐时长，避免调慢语速导致切镜吞字
+      state.scenes.forEach(sc => {
+        sc.duration = TPL.estimateSceneDuration(sc.text, state.voiceRate);
+      });
+      rebuildInfographicDeck();
+      renderSceneList();
       scheduleSaveDraft();
     });
     $('range-pitch').addEventListener('input', e => {
