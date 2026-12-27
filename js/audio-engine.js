@@ -20,6 +20,11 @@ window.MCP = window.MCP || {};
       // 缓存云端合成的 AudioBuffer，避免重复扣费
       this.cloudCache = new Map();
 
+      // 浏览器端免费中文神经网络配音 (Kokoro-82M 中文 ONNX，永久本地缓存)
+      this.localNeuralTTS = null;
+      this.localNeuralPromise = null;
+      this.localNeuralCache = new Map();
+
       // 用户自定义配音 / BGM
       this.customVoiceBuffer = null;
       this.customVoiceUrl = null;
@@ -190,6 +195,363 @@ window.MCP = window.MCP || {};
           window.speechSynthesis.cancel();
         } catch (e) { /* ignore */ }
       }
+    }
+
+    /* ======================================================================
+       浏览器端免费 AI 中文神经网络语音引擎 (Piper zh_CN-huayan-x_low · 19.67MB)
+       同源直连极速加载 + 永久本地缓存 + 免 API Key / 免弹窗，直接输出 AudioBuffer 写入 MP4
+       ====================================================================== */
+    isLocalNeuralReady() {
+      return !!(this.localNeuralTTS && this.localNeuralTTS.session);
+    }
+
+    async _fetchWithCacheAndProgress(urls, cacheName, onProgress, label) {
+      let cache = null;
+      if (typeof caches !== 'undefined') {
+        try { cache = await caches.open(cacheName); } catch (e) { cache = null; }
+      }
+
+      for (let uIdx = 0; uIdx < urls.length; uIdx++) {
+        const url = urls[uIdx];
+        try {
+          if (cache) {
+            const hit = await cache.match(url);
+            if (hit && hit.ok) {
+              if (onProgress) onProgress(100, `${label}已从本地缓存秒级加载`);
+              return await hit.arrayBuffer();
+            }
+          }
+
+          const res = await fetch(url);
+          if (!res.ok) continue;
+
+          const total = Number(res.headers.get('Content-Length') || 0);
+          if (res.body && typeof res.body.getReader === 'function') {
+            const reader = res.body.getReader();
+            const chunks = [];
+            let loaded = 0;
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              chunks.push(value);
+              loaded += value.length;
+              if (onProgress && total > 0) {
+                const pct = Math.min(99, Math.round((loaded / total) * 100));
+                onProgress(pct, `正在加载免费中文语音模型 ${pct}%（仅首次加载约 19MB，后续秒出声）...`);
+              }
+            }
+            const blob = new Blob(chunks);
+            const buf = await blob.arrayBuffer();
+            if (cache) {
+              try {
+                await cache.put(url, new Response(buf.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } }));
+              } catch (e) { /* ignore quota */ }
+            }
+            return buf;
+          } else {
+            const buf = await res.arrayBuffer();
+            if (cache) {
+              try {
+                await cache.put(url, new Response(buf.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } }));
+              } catch (e) { /* ignore */ }
+            }
+            return buf;
+          }
+        } catch (err) {
+          console.warn('Model fetch fallback from', url, err);
+        }
+      }
+      throw new Error(`无法加载${label}，请检查网络连接`);
+    }
+
+    async loadLocalNeuralTTS(onProgress) {
+      if (this.localNeuralTTS && this.localNeuralTTS.session) return this.localNeuralTTS;
+      if (this.localNeuralPromise) return this.localNeuralPromise;
+
+      const report = (pct, text) => {
+        if (typeof onProgress === 'function') onProgress(pct, text);
+      };
+
+      this.localNeuralPromise = (async () => {
+        try {
+          report(4, '正在加载浏览器端中文音素与推理引擎...');
+          const [piperMod, ort] = await Promise.all([
+            import('https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/dist/piper-DeOu3H9E.js/+esm'),
+            import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/+esm')
+          ]);
+
+          // 单线程 WASM，无需 COOP/COEP 响应头，100% 兼容 GitHub Pages
+          ort.env.wasm.numThreads = 1;
+          ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/';
+
+          report(12, '正在加载中文语音配置文件...');
+          const cfgBuf = await this._fetchWithCacheAndProgress(
+            [
+              './models/zh_CN-huayan-x_low.onnx.json',
+              'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/zh/zh_CN/huayan/x_low/zh_CN-huayan-x_low.onnx.json'
+            ],
+            'mcp-piper-zh-v1',
+            null,
+            '中文语音配置'
+          );
+          const config = JSON.parse(new TextDecoder('utf-8').decode(cfgBuf));
+
+          const onnxBuf = await this._fetchWithCacheAndProgress(
+            [
+              './models/zh_CN-huayan-x_low.onnx',
+              'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/zh/zh_CN/huayan/x_low/zh_CN-huayan-x_low.onnx'
+            ],
+            'mcp-piper-zh-v1',
+            (p, msg) => report(15 + Math.round(p * 0.72), msg),
+            '免费中文语音模型'
+          );
+
+          report(90, '正在初始化中文神经网络配音会话...');
+          const session = await ort.InferenceSession.create(onnxBuf, {
+            executionProviders: ['wasm']
+          });
+
+          const engine = {
+            piperMod,
+            ort,
+            config,
+            session,
+            wasmBase: 'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize'
+          };
+          this.localNeuralTTS = engine;
+          report(100, '免费中文神经网络配音已就绪！');
+          return engine;
+        } catch (err) {
+          this.localNeuralPromise = null;
+          throw new Error(
+            '免费中文语音模型初始化失败：' + (err && err.message ? err.message : err)
+          );
+        }
+      })();
+
+      return this.localNeuralPromise;
+    }
+
+    /** 将文本经 espeak-ng WASM 转为符合当前模型 phoneme_id_map 的合法音素 ID 序列 */
+    async _phonemizePiper(engine, text) {
+      const { piperMod, config, wasmBase } = engine;
+      const numSymbols = config.num_symbols || 130;
+      const idMap = config.phoneme_id_map || {};
+      const bosIds = idMap['^'] || [1];
+      const eosIds = idMap['$'] || [2];
+      const padIds = idMap['_'] || [0];
+
+      const mapPhonemesToIds = phonemes => {
+        const out = [...bosIds, ...padIds];
+        const list = Array.isArray(phonemes) ? phonemes : Array.from(String(phonemes || ''));
+        for (let i = 0; i < list.length; i++) {
+          const ch = list[i];
+          const mapped = idMap[ch];
+          if (Array.isArray(mapped) && mapped.length) {
+            mapped.forEach(id => {
+              if (id >= 0 && id < numSymbols) out.push(id);
+            });
+            padIds.forEach(p => out.push(p));
+          }
+        }
+        eosIds.forEach(e => out.push(e));
+        return out;
+      };
+
+      const sanitizeRawIds = rawIds => {
+        const out = [];
+        let prevZero = false;
+        for (let i = 0; i < rawIds.length; i++) {
+          const id = Number(rawIds[i]);
+          if (!Number.isFinite(id) || id < 0 || id >= numSymbols) continue;
+          if (id === 0) {
+            if (prevZero) continue;
+            prevZero = true;
+          } else {
+            prevZero = false;
+          }
+          out.push(id);
+        }
+        return out;
+      };
+
+      const inputJson = JSON.stringify([{ text: text.trim() }]);
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        const done = ids => {
+          if (settled) return;
+          settled = true;
+          resolve(ids);
+        };
+        piperMod
+          .createPiperPhonemize({
+            print: line => {
+              try {
+                const parsed = JSON.parse(line);
+                if (parsed) {
+                  if (parsed.phonemes && Object.keys(idMap).length > 0) {
+                    const mapped = mapPhonemesToIds(parsed.phonemes);
+                    if (mapped.length > 3) {
+                      done(mapped);
+                      return;
+                    }
+                  }
+                  if (Array.isArray(parsed.phoneme_ids)) {
+                    done(sanitizeRawIds(parsed.phoneme_ids));
+                  }
+                }
+              } catch (e) { /* ignore non-json stdout */ }
+            },
+            printErr: msg => {
+              if (!settled && /error|fatal/i.test(String(msg))) {
+                settled = true;
+                reject(new Error(String(msg)));
+              }
+            },
+            locateFile: f => (f.endsWith('.wasm') ? `${wasmBase}.wasm` : f.endsWith('.data') ? `${wasmBase}.data` : f)
+          })
+          .then(mod => {
+            mod.callMain([
+              '-l',
+              (config.espeak && config.espeak.voice) || 'cmn',
+              '--input',
+              inputJson,
+              '--espeak_data',
+              '/espeak-ng-data'
+            ]);
+          })
+          .catch(err => {
+            if (!settled) {
+              settled = true;
+              reject(err);
+            }
+          });
+      });
+    }
+
+    /** 使用 OfflineAudioContext 对神经网络人声施加轻柔音色音高与 EQ 塑形（区分男声/女声/播音/萌音） */
+    async _sculptVoiceBuffer(pcmFloat32, sampleRate, pitchFactor, warmthDb) {
+      const p = Math.max(0.76, Math.min(1.18, Number(pitchFactor) || 1.0));
+      const ctx = this.getAudioContext();
+      if (Math.abs(p - 1.0) < 0.015 && !warmthDb) {
+        const buf = ctx.createBuffer(1, pcmFloat32.length, sampleRate);
+        buf.copyToChannel(pcmFloat32, 0);
+        return buf;
+      }
+
+      const outRate = 24000;
+      const outLen = Math.max(1, Math.ceil((pcmFloat32.length / sampleRate / p) * outRate));
+      const offCtx = new OfflineAudioContext(1, outLen, outRate);
+      const srcBuf = offCtx.createBuffer(1, pcmFloat32.length, sampleRate);
+      srcBuf.copyToChannel(pcmFloat32, 0);
+
+      const src = offCtx.createBufferSource();
+      src.buffer = srcBuf;
+      src.playbackRate.value = p;
+
+      let tailNode = src;
+      if (warmthDb) {
+        const eq = offCtx.createBiquadFilter();
+        eq.type = 'lowshelf';
+        eq.frequency.value = 320;
+        eq.gain.value = warmthDb;
+        tailNode.connect(eq);
+        tailNode = eq;
+      }
+      tailNode.connect(offCtx.destination);
+      src.start(0);
+      return await offCtx.startRendering();
+    }
+
+    /** 使用浏览器端 Piper 中文神经网络合成单句真实 AudioBuffer（可直接写入 MP4） */
+    async synthesizeLocalNeuralTTS(text, profile, rate = 1.05, onProgress, customPitch = 1.0) {
+      const clean = (text || '')
+        .replace(/\*/g, '')
+        .replace(/\+/g, '加')
+        .replace(/[“”"'《》【】（）()]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!clean) return null;
+
+      // 根据所选音色卡片微调人声声线（女声保持原声清亮，男声/大叔降调增厚，保持自然清晰）
+      const timbreMap = {
+        xiaoxiao: { pitch: 1.00, warmth: 0 },
+        xiaoyi: { pitch: 1.06, warmth: -1 },
+        cute: { pitch: 1.11, warmth: -1.5 },
+        yunxi: { pitch: 0.86, warmth: 3.5 },
+        yunyang: { pitch: 0.84, warmth: 4 },
+        yunjian: { pitch: 0.80, warmth: 5 },
+        uncle: { pitch: 0.78, warmth: 6 },
+        bilingual: { pitch: 1.02, warmth: 0 }
+      };
+      const timbre = timbreMap[(profile && profile.id) || 'xiaoxiao'] || timbreMap.xiaoxiao;
+      const effectivePitch = Math.max(0.76, Math.min(1.18, timbre.pitch * (Number(customPitch) || 1.0)));
+      const speed = Math.max(0.7, Math.min(1.5, Number(rate) || 1.05));
+
+      const cacheKey = `${timbre.pitch}|${effectivePitch.toFixed(2)}|${speed.toFixed(2)}|${clean}`;
+      if (this.localNeuralCache.has(cacheKey)) {
+        return this.localNeuralCache.get(cacheKey);
+      }
+
+      const engine = await this.loadLocalNeuralTTS(onProgress);
+      const { ort, config, session } = engine;
+      const sampleRate = (config.audio && config.audio.sample_rate) || 16000;
+      const noiseScale = (config.inference && config.inference.noise_scale) || 0.667;
+      const baseLenScale = (config.inference && config.inference.length_scale) || 1.0;
+      const noiseW = (config.inference && config.inference.noise_w) || 0.8;
+
+      // 用 length_scale 反向补偿 pitch 造成的时长变化，保证语速精准自然！
+      const lengthScale = (baseLenScale / speed) * effectivePitch;
+
+      // 长句按中文句读分段推理，稳定性最高
+      const chunks = clean.length > 55
+        ? (clean.match(/[^。！？!?；;，,]+[。！？!?；;，,]?/g) || [clean]).map(s => s.trim()).filter(Boolean)
+        : [clean];
+
+      const pcmList = [];
+      let totalLen = 0;
+
+      for (let i = 0; i < chunks.length; i++) {
+        const phonemeIds = await this._phonemizePiper(engine, chunks[i]);
+        if (!phonemeIds || !phonemeIds.length) continue;
+
+        const bigIds = BigInt64Array.from(phonemeIds.map(id => BigInt(id)));
+        const feeds = {
+          input: new ort.Tensor('int64', bigIds, [1, bigIds.length]),
+          input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(bigIds.length)]), [1]),
+          scales: new ort.Tensor('float32', Float32Array.from([noiseScale, lengthScale, noiseW]), [3])
+        };
+        if (config.speaker_id_map && Object.keys(config.speaker_id_map).length > 0) {
+          feeds.sid = new ort.Tensor('int64', BigInt64Array.from([0n]), [1]);
+        }
+
+        const results = await session.run(feeds);
+        const outTensor = results.output || results[Object.keys(results)[0]];
+        const data = outTensor && outTensor.data ? new Float32Array(outTensor.data) : null;
+        if (!data || !data.length) continue;
+
+        pcmList.push(data);
+        totalLen += data.length;
+
+        if (i < chunks.length - 1) {
+          const pad = new Float32Array(Math.floor(sampleRate * 0.16));
+          pcmList.push(pad);
+          totalLen += pad.length;
+        }
+      }
+
+      if (!totalLen) return null;
+
+      const merged = new Float32Array(totalLen);
+      let offset = 0;
+      pcmList.forEach(arr => {
+        merged.set(arr, offset);
+        offset += arr.length;
+      });
+
+      const audioBuffer = await this._sculptVoiceBuffer(merged, sampleRate, effectivePitch, timbre.warmth);
+      this.localNeuralCache.set(cacheKey, audioBuffer);
+      return audioBuffer;
     }
 
     /** 云端 AI TTS 合成，返回 AudioBuffer */

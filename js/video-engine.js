@@ -1418,7 +1418,7 @@ window.MCP = window.MCP || {};
     }
 
     async exportVideo(state, audioEngine, options = {}) {
-      const { onProgress, signal, browserAudioMode = 'bgm-only' } = options;
+      const { onProgress, signal, browserAudioMode = 'local-neural' } = options;
 
       const ratioObj = ns.TEMPLATES.ASPECT_RATIOS.find(r => r.id === state.ratio) || ns.TEMPLATES.ASPECT_RATIOS[0];
       const [W, H] = ratioObj.dims[state.quality] || ratioObj.dims[720];
@@ -1432,17 +1432,42 @@ window.MCP = window.MCP || {};
 
       const sceneVoiceBuffers = [];
       let hasVoiceAudio = false;
+      const useLocalNeural =
+        state.ttsMode === 'local-neural' ||
+        (state.ttsMode === 'browser' && browserAudioMode === 'local-neural');
 
-      if (state.ttsMode === 'cloud') {
+      if (useLocalNeural) {
+        const profile = ns.TEMPLATES.VOICE_PROFILES.find(v => v.id === state.voiceId) || ns.TEMPLATES.VOICE_PROFILES[0];
+        await audioEngine.loadLocalNeuralTTS((dlPct, dlMsg) => {
+          report((dlPct / 100) * 16, dlMsg);
+        });
+        for (let i = 0; i < scenes.length; i++) {
+          if (signal && signal.aborted) throw new Error('ABORTED');
+          report(16 + (i / scenes.length) * 16, `正在合成免费 AI 中文配音 (${i + 1}/${scenes.length})...`);
+          const buf = await audioEngine.synthesizeLocalNeuralTTS(
+            scenes[i].text,
+            profile,
+            state.voiceRate,
+            null,
+            state.voicePitch
+          );
+          sceneVoiceBuffers.push(buf);
+          if (buf && buf.duration) {
+            hasVoiceAudio = true;
+            // 音画精准对齐：以真实合成的语音时长为准（+0.45s 自然换气留白），绝不吞字！
+            scenes[i].duration = Math.max(2.0, Math.round((buf.duration + 0.45) * 10) / 10);
+          }
+        }
+      } else if (state.ttsMode === 'cloud') {
         const profile = ns.TEMPLATES.VOICE_PROFILES.find(v => v.id === state.voiceId) || ns.TEMPLATES.VOICE_PROFILES[0];
         for (let i = 0; i < scenes.length; i++) {
           if (signal && signal.aborted) throw new Error('ABORTED');
-          report((i / scenes.length) * 18, `正在合成云端 AI 配音 (${i + 1}/${scenes.length})...`);
+          report((i / scenes.length) * 28, `正在合成云端 AI 配音 (${i + 1}/${scenes.length})...`);
           const buf = await audioEngine.synthesizeCloudTTS(scenes[i].text, profile, state.voiceRate, state.apiConfig);
           sceneVoiceBuffers.push(buf);
           if (buf && buf.duration) {
             hasVoiceAudio = true;
-            scenes[i].duration = Math.max(scenes[i].duration, Math.round((buf.duration + 0.45) * 10) / 10);
+            scenes[i].duration = Math.max(2.0, Math.round((buf.duration + 0.45) * 10) / 10);
           }
         }
       } else if (state.ttsMode === 'custom' && audioEngine.customVoiceBuffer) {
@@ -1459,7 +1484,7 @@ window.MCP = window.MCP || {};
       let tabCaptureStream = null;
       if (state.ttsMode === 'browser' && browserAudioMode === 'capture-tab') {
         if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
-          report(10, '请在浏览器弹窗选择当前标签页并勾选「共享标签页音频」...');
+          report(15, '请在浏览器弹窗选择当前标签页并勾选「共享标签页音频」...');
           try {
             tabCaptureStream = await navigator.mediaDevices.getDisplayMedia({
               video: true,
@@ -1479,7 +1504,8 @@ window.MCP = window.MCP || {};
         throw new Error('ABORTED');
       }
 
-      report(20, `正在初始化 ${W}×${H} ${fps}fps 渲染管线...`);
+      const renderBasePct = (useLocalNeural || state.ttsMode === 'cloud') ? 32 : 20;
+      report(renderBasePct, `正在初始化 ${W}×${H} ${fps}fps 渲染与混音管线...`);
       const exportCanvas = document.createElement('canvas');
       exportCanvas.width = W;
       exportCanvas.height = H;
@@ -1511,7 +1537,7 @@ window.MCP = window.MCP || {};
       );
 
       const voiceNodes = [];
-      if (state.ttsMode === 'cloud') {
+      if (useLocalNeural || state.ttsMode === 'cloud') {
         sceneVoiceBuffers.forEach((buf, idx) => {
           if (!buf) return;
           const src = exportAudioCtx.createBufferSource();
@@ -1567,10 +1593,11 @@ window.MCP = window.MCP || {};
         if (e.data && e.data.size > 0) chunks.push(e.data);
       };
 
+      // 重新用校准后的真实语音时长构建导图时间轴，保证章节进度条与配音严丝合缝
       const renderState = {
         ...state,
         scenes,
-        infographicDeck: state.infographicDeck || ns.TEMPLATES.buildInfographicDeck(scenes)
+        infographicDeck: ns.TEMPLATES.buildInfographicDeck(scenes, state.infographicOverrides)
       };
       const profile = ns.TEMPLATES.VOICE_PROFILES.find(v => v.id === state.voiceId) || ns.TEMPLATES.VOICE_PROFILES[0];
 
@@ -1675,7 +1702,7 @@ window.MCP = window.MCP || {};
           }
 
           this.renderFrame(exportCanvas, renderState, virtualElapsed, { showSafeGuide: false });
-          const pct = 20 + (virtualElapsed / totalDuration) * 76;
+          const pct = renderBasePct + (virtualElapsed / totalDuration) * (96 - renderBasePct);
           report(pct, `正在逐帧渲染 ${W}×${H} 成片 (${virtualElapsed.toFixed(1)}s / ${totalDuration.toFixed(1)}s)...`);
           rafId = requestAnimationFrame(step);
         };

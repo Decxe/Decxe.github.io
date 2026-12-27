@@ -64,6 +64,7 @@ window.MCP = window.MCP || {};
       defaultRate: 1.05,
       defaultPitch: 1.02,
       matchKeywords: ['xiaoxiao', '晓晓', 'tingting', 'ting-ting', 'huihui', 'google 普通话', 'zh-cn'],
+      kokoroVoice: 'zf_001',
       cloudVoices: {
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:anna',
         openai: 'nova',
@@ -82,6 +83,7 @@ window.MCP = window.MCP || {};
       defaultRate: 1.08,
       defaultPitch: 0.96,
       matchKeywords: ['yunxi', '云希', 'kangkang', 'yunjian', 'zh-cn'],
+      kokoroVoice: 'zm_009',
       cloudVoices: {
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:alex',
         openai: 'echo',
@@ -100,6 +102,7 @@ window.MCP = window.MCP || {};
       defaultRate: 1.02,
       defaultPitch: 0.86,
       matchKeywords: ['yunjian', '云健', 'yunyang', 'kangkang', 'zh-cn'],
+      kokoroVoice: 'zm_010',
       cloudVoices: {
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:benjamin',
         openai: 'onyx',
@@ -118,6 +121,7 @@ window.MCP = window.MCP || {};
       defaultRate: 1.12,
       defaultPitch: 1.14,
       matchKeywords: ['xiaoyi', '晓伊', 'yaoyao', 'xiaoxiao', 'zh-cn'],
+      kokoroVoice: 'zf_002',
       cloudVoices: {
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:bella',
         openai: 'shimmer',
@@ -136,6 +140,7 @@ window.MCP = window.MCP || {};
       defaultRate: 1.05,
       defaultPitch: 0.94,
       matchKeywords: ['yunyang', '云扬', 'kangkang', 'yunxi', 'zh-cn'],
+      kokoroVoice: 'zm_011',
       cloudVoices: {
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:charles',
         openai: 'ash',
@@ -154,6 +159,7 @@ window.MCP = window.MCP || {};
       defaultRate: 0.92,
       defaultPitch: 0.82,
       matchKeywords: ['yunjian', 'yunyang', 'kangkang', 'zh-cn'],
+      kokoroVoice: 'zm_015',
       cloudVoices: {
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:david',
         openai: 'fable',
@@ -172,6 +178,7 @@ window.MCP = window.MCP || {};
       defaultRate: 1.15,
       defaultPitch: 1.24,
       matchKeywords: ['xiaoyi', 'xiaoshuang', 'yaoyao', 'xiaoxiao', 'zh-cn'],
+      kokoroVoice: 'zf_003',
       cloudVoices: {
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:claire',
         openai: 'coral',
@@ -190,6 +197,7 @@ window.MCP = window.MCP || {};
       defaultRate: 1.0,
       defaultPitch: 1.0,
       matchKeywords: ['aria', 'jenny', 'samantha', 'google us english', 'en-us'],
+      kokoroVoice: 'af_maple',
       cloudVoices: {
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:diana',
         openai: 'alloy',

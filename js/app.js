@@ -383,6 +383,16 @@
         sysVoiceOverride: state.sysVoiceOverride,
         forceCancel
       });
+    } else if (state.ttsMode === 'local-neural') {
+      audioEngine
+        .synthesizeLocalNeuralTTS(scene.text, profile, state.voiceRate, null, state.voicePitch)
+        .then(buf => {
+          if (isPlaying && buf) {
+            if (liveVoiceNode) { try { liveVoiceNode.stop(); } catch (e) { /* ignore */ } }
+            liveVoiceNode = audioEngine.playBuffer(buf, state.voiceVolume / 100);
+          }
+        })
+        .catch(() => {});
     } else if (state.ttsMode === 'cloud' && state.apiConfig && state.apiConfig.ttsKey) {
       audioEngine
         .synthesizeCloudTTS(scene.text, profile, state.voiceRate, state.apiConfig)
@@ -873,7 +883,19 @@
 
       card.querySelector('.voice-try-btn').addEventListener('click', async e => {
         e.stopPropagation();
-        if (state.ttsMode === 'cloud') {
+        if (state.ttsMode === 'local-neural') {
+          try {
+            showToast(
+              audioEngine.isLocalNeuralReady()
+                ? `正在用免费本地 AI 音色试听「${vp.name}」...`
+                : `首次试听正在下载免费 AI 中文语音模型（下载后永久缓存）...`
+            );
+            const buf = await audioEngine.synthesizeLocalNeuralTTS(vp.sample, vp, state.voiceRate, null, state.voicePitch);
+            audioEngine.playBuffer(buf, state.voiceVolume / 100);
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        } else if (state.ttsMode === 'cloud') {
           try {
             showToast(`正在调用云端音色试听「${vp.name}」...`);
             const buf = await audioEngine.synthesizeCloudTTS(vp.sample, vp, state.voiceRate, state.apiConfig);
@@ -1078,9 +1100,10 @@
     $('system-voice-override-box').classList.toggle('hidden', mode !== 'browser');
 
     const hintMap = {
-      browser: '内置免费引擎：即时调用浏览器/系统神经网络中文语音试听；导出时可选「同步捕获系统人声」或极速纯配乐导出。',
-      cloud: 'AI 云端音色：直接调用硅基流动 / OpenAI / Azure 合成高清音频并精准对齐每个镜头，无弹窗自动混音写入导出视频！',
-      custom: '自定义人声：用麦克风现场配音或导入本地 MP3/WAV 旁白，自动与 BGM 混音写入导出的高清视频。'
+      browser: '「免费配音」预览时由系统语音秒级试听；点击「一键秒成片」导出时，默认自动调用内置免费 AI 中文语音模型将真人感配音直接写入 MP4！',
+      'local-neural': '「本地 AI 真声」预览与导出均直接使用本站内置超轻量 19MB 中文神经网络语音（免 Key、几秒加载后永久缓存，支持 8 种音色塑形并直接写入 MP4）。',
+      cloud: '「云端 API」调用硅基流动 / OpenAI / Azure 合成高清音频并精准对齐每个镜头，无弹窗自动混音写入导出视频！',
+      custom: '「自录/上传」用麦克风现场配音或导入本地 MP3/WAV 旁白，自动与 BGM 混音写入导出的高清视频。'
     };
     $('tts-mode-hint').textContent = hintMap[mode] || '';
   }
@@ -1219,11 +1242,13 @@
         ? 'AI 分镜配图'
         : '潮流动态背景';
 
-    const voiceModeLabel = state.ttsMode === 'cloud'
-      ? `云端 AI (${voiceObj.name})`
-      : state.ttsMode === 'custom'
-        ? (audioEngine.customVoiceBuffer ? '自定义人声配音' : '未上传人声')
-        : `内置免费 (${voiceObj.name})`;
+    const voiceModeLabel = state.ttsMode === 'local-neural'
+      ? `免费本地 AI (${voiceObj.name})`
+      : state.ttsMode === 'cloud'
+        ? `云端 AI (${voiceObj.name})`
+        : state.ttsMode === 'custom'
+          ? (audioEngine.customVoiceBuffer ? '自定义人声配音' : '未上传人声')
+          : `免费 AI 写入 (${voiceObj.name})`;
 
     $('export-summary-grid').innerHTML = `
       <div class="summary-item"><div class="summary-label">画面模式 & 分辨率</div><div class="summary-val">${modeLabel} · ${W}×${H}</div></div>
@@ -1255,7 +1280,7 @@
     }
 
     const radio = document.querySelector('input[name="browserExportAudio"]:checked');
-    const browserAudioMode = radio ? radio.value : 'bgm-only';
+    const browserAudioMode = radio ? radio.value : 'local-neural';
 
     $('export-stage-config').classList.add('hidden');
     $('export-stage-progress').classList.remove('hidden');
