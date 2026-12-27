@@ -1,5 +1,5 @@
 /* ==========================================================================
-   秒成片 · 预设模板、画幅规格、视觉主题、音色库与智能文案生成器
+   秒成片 · 预设模板、画幅规格、视觉主题、音色库、动态信息图结构提取与文案生成
    ========================================================================== */
 
 window.MCP = window.MCP || {};
@@ -57,7 +57,7 @@ window.MCP = window.MCP || {};
       id: 'xiaoxiao',
       name: '晓晓',
       tag: '温柔知性',
-      desc: '自然亲切女声 · 适合口播/情感/故事',
+      desc: '自然亲切女声 · 适合口播/情感/讲解',
       gender: '女',
       color: 'linear-gradient(135deg,#07c160,#06b6d4)',
       lang: 'zh-CN',
@@ -199,8 +199,20 @@ window.MCP = window.MCP || {};
     }
   ];
 
-  /** 8套动态视觉主题背景 */
+  /** 9套动态视觉主题背景（含样片同款深墨绿导图板） */
   const VISUAL_THEMES = [
+    {
+      id: 'emerald-board',
+      name: '墨绿导图板',
+      sub: '秒成片经典 · 思维导图专用',
+      swatch: 'linear-gradient(135deg,#0c3c2d,#114c3a,#facc15)',
+      isLight: false,
+      bg: ['#0d3b2c', '#0e4232', '#092c21'],
+      blobs: ['rgba(16,185,129,0.16)', 'rgba(250,204,21,0.08)', 'rgba(20,184,166,0.14)'],
+      accent: '#facc15',
+      highlight: '#fde047',
+      textColor: '#ffffff'
+    },
     {
       id: 'aurora',
       name: '极光流动',
@@ -299,6 +311,48 @@ window.MCP = window.MCP || {};
     }
   ];
 
+  /** AI 分镜生图 6 大风格预设 */
+  const IMAGE_STYLES = [
+    {
+      id: 'cinematic',
+      name: '写实电影',
+      promptSuffix: '电影级实拍写实摄影，35mm电影镜头，自然真实光影，超清8K细节，人物鲜明不混淆'
+    },
+    {
+      id: '3d-render',
+      name: '3D 动画大片',
+      promptSuffix: '3D电影渲染质感，虚幻引擎5，体积光影，精致材质，电影级景深'
+    },
+    {
+      id: 'anime',
+      name: '精致动漫',
+      promptSuffix: '新海诚风格高质量剧场版动漫插画，绚丽通透光影，细腻线条，鲜明色彩'
+    },
+    {
+      id: 'guofeng-art',
+      name: '国风厚涂',
+      promptSuffix: '东方美学国风插画，工笔重彩与水墨意境结合，电影构图，唯美大气'
+    },
+    {
+      id: 'cyber-art',
+      name: '赛博朋克',
+      promptSuffix: '赛博朋克科幻视觉，霓虹光晕，雨夜反光，高对比电影质感'
+    },
+    {
+      id: 'editorial',
+      name: '扁平杂志',
+      promptSuffix: '现代极简扁平矢量插画，高级杂志配色，干净构图，视觉冲击力强'
+    }
+  ];
+
+  /** 4 种动态信息图/思维导图版式 */
+  const INFOGRAPHIC_LAYOUTS = [
+    { id: 'grid-flow', name: '2×2 流程连线图' },
+    { id: 'checklist', name: '图标清单勾选卡' },
+    { id: 'steps', name: '横向步骤卡片' },
+    { id: 'mindmap', name: '中心发散思维导图' }
+  ];
+
   /** 5种爆款字幕样式 */
   const SUBTITLE_STYLES = [
     { id: 'karaoke', name: '卡拉OK高亮' },
@@ -317,10 +371,10 @@ window.MCP = window.MCP || {};
       sub: '活力 Vlog',
       bpm: 114,
       chords: [
-        [261.63, 329.63, 392.00, 493.88], // Cmaj7
-        [220.00, 261.63, 329.63, 392.00], // Am7
-        [174.61, 220.00, 261.63, 329.63], // Fmaj7
-        [196.00, 246.94, 293.66, 392.00]  // G6
+        [261.63, 329.63, 392.00, 493.88],
+        [220.00, 261.63, 329.63, 392.00],
+        [174.61, 220.00, 261.63, 329.63],
+        [196.00, 246.94, 293.66, 392.00]
       ],
       melody: [523.25, 659.25, 587.33, 783.99, 659.25, 523.25, 587.33, 659.25],
       wave: 'triangle',
@@ -347,10 +401,10 @@ window.MCP = window.MCP || {};
       sub: '科普干货',
       bpm: 118,
       chords: [
-        [220.00, 261.63, 329.63, 440.00], // Am
-        [174.61, 220.00, 261.63, 349.23], // F
-        [196.00, 246.94, 293.66, 392.00], // G
-        [164.81, 196.00, 246.94, 329.63]  // Em
+        [220.00, 261.63, 329.63, 440.00],
+        [174.61, 220.00, 261.63, 349.23],
+        [196.00, 246.94, 293.66, 392.00],
+        [164.81, 196.00, 246.94, 329.63]
       ],
       melody: [440.00, 523.25, 659.25, 523.25, 587.33, 659.25, 783.99, 659.25],
       wave: 'sawtooth',
@@ -362,7 +416,7 @@ window.MCP = window.MCP || {};
       sub: '诗意美学',
       bpm: 82,
       chords: [
-        [293.66, 329.63, 440.00, 587.33], // D pentatonic
+        [293.66, 329.63, 440.00, 587.33],
         [246.94, 293.66, 392.00, 493.88],
         [220.00, 293.66, 329.63, 440.00],
         [196.00, 246.94, 293.66, 392.00]
@@ -377,10 +431,10 @@ window.MCP = window.MCP || {};
       sub: '励志解说',
       bpm: 102,
       chords: [
-        [146.83, 220.00, 293.66, 349.23], // Dm
-        [116.54, 174.61, 233.08, 293.66], // Bb
-        [130.81, 196.00, 261.63, 329.63], // C
-        [146.83, 220.00, 293.66, 329.63]  // Dm9
+        [146.83, 220.00, 293.66, 349.23],
+        [116.54, 174.61, 233.08, 293.66],
+        [130.81, 196.00, 261.63, 329.63],
+        [146.83, 220.00, 293.66, 329.63]
       ],
       melody: [440.00, 523.25, 587.33, 659.25, 587.33, 523.25, 440.00, 587.33],
       wave: 'sawtooth',
@@ -392,10 +446,10 @@ window.MCP = window.MCP || {};
       sub: '深夜电台',
       bpm: 84,
       chords: [
-        [233.08, 293.66, 349.23, 440.00], // Bbmaj7
-        [220.00, 261.63, 329.63, 392.00], // Am7
-        [196.00, 233.08, 293.66, 349.23], // Gm7
-        [261.63, 329.63, 392.00, 466.16]  // C7
+        [233.08, 293.66, 349.23, 440.00],
+        [220.00, 261.63, 329.63, 392.00],
+        [196.00, 233.08, 293.66, 349.23],
+        [261.63, 329.63, 392.00, 466.16]
       ],
       melody: [587.33, 523.25, 440.00, 392.00, 440.00, 523.25, 587.33, 440.00],
       wave: 'sine',
@@ -403,9 +457,28 @@ window.MCP = window.MCP || {};
     }
   ];
 
-  /** 5大开箱即用爆款模板 */
+  /** 6大开箱即用爆款模板（新增样片同款「导图秒成片」） */
   const SCRIPT_TEMPLATES = {
+    'infographic-demo': {
+      renderMode: 'infographic',
+      headline: '秒成片动态导图 · 结构化讲解',
+      subheadline: '文案秒变思维导图动画',
+      ratio: '9:16',
+      theme: 'emerald-board',
+      voiceId: 'xiaoxiao',
+      bgmId: 'lofi',
+      subtitleStyle: 'classic-outline',
+      transition: 'fade',
+      consistencyAnchor: '',
+      script:
+        '想让干货文案瞬间变成*高级动态导图视频*？只需输入脚本即可一键拆解。\n' +
+        '系统自动将内容提炼为流程图、清单卡、步骤条和中心思维导图四种版式。\n' +
+        '配音朗读到哪一条要点，金色聚焦框就自动高亮并精准追踪进度。\n' +
+        '同时还能一键切换*AI分镜生图模式*，让每句文案自动匹配专属写实或动漫画面。\n' +
+        '自由切换九比十六竖屏或十六比九横屏，点击右上角即可*一键导出高清成片*！'
+    },
     'viral-hook': {
+      renderMode: 'theme',
       headline: '文案一粘贴，十秒出大片',
       subheadline: '秒成片 AI 工坊 · 效率神器',
       ratio: '9:16',
@@ -414,14 +487,16 @@ window.MCP = window.MCP || {};
       bgmId: 'upbeat',
       subtitleStyle: 'karaoke',
       transition: 'zoom',
+      consistencyAnchor: '现代科技感工作室，柔光人像，电影级写实画面',
       script:
         '还在花几个小时剪一条短视频吗？\n' +
         '现在只要输入你的*核心文案*，就能一键自动拆解分镜。\n' +
         '自由切换*多种AI音色*，九比十六竖屏或十六比九横屏随心调整。\n' +
-        '自动叠加电影级运镜、卡拉OK花字字幕与免版权动感配乐。\n' +
+        '自动叠加动态思维导图、AI分镜生图与免版权动感配乐。\n' +
         '点击右上角*一键秒成片*，立刻导出你的专属高清视频！'
     },
     healing: {
+      renderMode: 'theme',
       headline: '给忙碌生活的温柔暂停键',
       subheadline: '深夜电台 · 治愈语录',
       ratio: '9:16',
@@ -430,6 +505,7 @@ window.MCP = window.MCP || {};
       bgmId: 'healing',
       subtitleStyle: 'cinema-clean',
       transition: 'fade',
+      consistencyAnchor: '黄昏治愈日落氛围，温暖电影胶片色调，柔软光斑',
       script:
         '你不必时刻都表现得*无懈可击*。\n' +
         '偶尔允许自己慢下来，去看看傍晚的晚霞和温柔的微风。\n' +
@@ -437,14 +513,16 @@ window.MCP = window.MCP || {};
         '愿你在这个夜晚，被世界温柔以待，明天继续闪闪发光。'
     },
     science: {
+      renderMode: 'infographic',
       headline: '为什么时间越长大过得越快？',
-      subheadline: '30秒涨知识 · 硬核科普',
+      subheadline: '30秒涨知识 · 脑科学导图',
       ratio: '16:9',
-      theme: 'cosmos',
+      theme: 'emerald-board',
       voiceId: 'yunxi',
       bgmId: 'tech',
-      subtitleStyle: 'viral-yellow',
-      transition: 'slide',
+      subtitleStyle: 'classic-outline',
+      transition: 'fade',
+      consistencyAnchor: '科幻神经科学可视化，蓝金光效，高清晰度科普插画',
       script:
         '你有没有觉得，小时候一个暑假漫长无比，长大后一年却*转瞬即逝*？\n' +
         '神经科学发现，大脑并不是靠时钟感知时间，而是靠*新记忆的密度*。\n' +
@@ -452,6 +530,7 @@ window.MCP = window.MCP || {};
         '想要拉长人生的体验感，秘诀只有一个：持续去探索*未知的新鲜事*！'
     },
     product: {
+      renderMode: 'ai-image',
       headline: '打工人桌面必备的效率好物',
       subheadline: '真实测评 · 闭眼入清单',
       ratio: '3:4',
@@ -460,6 +539,7 @@ window.MCP = window.MCP || {};
       bgmId: 'upbeat',
       subtitleStyle: 'glass-card',
       transition: 'zoom',
+      consistencyAnchor: '极简美学现代书桌，柔和暖光摄影，高级数码产品质感',
       script:
         '每天面对电脑八小时，这三件*神仙好物*真的把幸福感拉满了！\n' +
         '第一件是屏幕挂灯，柔和不刺眼，深夜加班眼睛也能*轻松不干涩*。\n' +
@@ -467,6 +547,7 @@ window.MCP = window.MCP || {};
         '评论区告诉我，你桌面上最离不开的宝藏单品是什么？'
     },
     vlog: {
+      renderMode: 'theme',
       headline: '逃离城市48小时 · 山野露营记',
       subheadline: '周末去哪儿 · 治愈Vlog',
       ratio: '16:9',
@@ -475,6 +556,7 @@ window.MCP = window.MCP || {};
       bgmId: 'guofeng',
       subtitleStyle: 'classic-outline',
       transition: 'wipe',
+      consistencyAnchor: '清晨云雾缭绕的青山露营地，帐篷与手冲咖啡，清新自然实拍摄影',
       script:
         '周五下班关掉电脑，一路向西开进*清风与星海*之中。\n' +
         '清晨被鸟鸣叫醒，拉开帐篷就是云雾缭绕的远山。\n' +
@@ -493,8 +575,7 @@ window.MCP = window.MCP || {};
     const lines = cleaned.split('\n').map(s => s.trim()).filter(Boolean);
 
     lines.forEach(line => {
-      // 若单行过长（>28字），按中文/英文句读再细分
-      if (line.replace(/\*/g, '').length > 28) {
+      if (line.replace(/\*/g, '').length > 30) {
         const parts = line.match(/[^。！？!?;；]+[。！？!?;；]?/g) || [line];
         parts.forEach(p => {
           const t = p.trim();
@@ -509,7 +590,7 @@ window.MCP = window.MCP || {};
       id: 'sc_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6),
       text,
       duration: estimateSceneDuration(text, rate),
-      media: null // { type: 'image'|'video', url, name, el }
+      media: null
     }));
   }
 
@@ -518,10 +599,210 @@ window.MCP = window.MCP || {};
     const pure = (text || '').replace(/\*/g, '').trim();
     const chineseChars = (pure.match(/[\u4e00-\u9fa5]/g) || []).length;
     const latinWords = (pure.replace(/[\u4e00-\u9fa5]/g, ' ').match(/[A-Za-z0-9]+/g) || []).length;
-    // 约每秒 4.2 个汉字或 2.6 个英文词 + 0.65 秒视觉留白
     const baseSec = chineseChars / 4.2 + latinWords / 2.6 + 0.65;
     const adjusted = baseSec / (rate || 1.0);
-    return Math.round(Math.max(1.8, Math.min(12, adjusted)) * 10) / 10;
+    return Math.round(Math.max(2.0, Math.min(14, adjusted)) * 10) / 10;
+  }
+
+  /* ========================================================================
+     样片同款 · 智能动态信息图结构自动提炼引擎（纯前端零 Key 即可工作）
+     ======================================================================== */
+  function cleanPure(str) {
+    return String(str || '').replace(/\*/g, '').trim();
+  }
+
+  function stripEdgePunct(str) {
+    return String(str || '').replace(/^[，,、。！？!?;；:："'“”《》\s]+|[，,、。！？!?;；:："'“”《》\s]+$/g, '').trim();
+  }
+
+  /** 从一句短语中智能提炼 3~7 字精炼标题 + 简短说明 */
+  function extractCardTitleAndDesc(phrase, fallbackIdx) {
+    const clean = stripEdgePunct(cleanPure(phrase));
+    if (!clean) {
+      return { title: `要点 ${fallbackIdx + 1}`, desc: '' };
+    }
+    const starMatch = String(phrase || '').match(/\*([^*]{2,10})\*/);
+    if (starMatch) {
+      return {
+        title: stripEdgePunct(starMatch[1]).slice(0, 8),
+        desc: clean.length > 22 ? clean.slice(0, 21) + '…' : clean
+      };
+    }
+
+    const colonParts = clean.split(/[：:——\-]+/).map(s => stripEdgePunct(s)).filter(Boolean);
+    if (colonParts.length >= 2 && colonParts[0].length <= 10) {
+      return {
+        title: colonParts[0].slice(0, 8),
+        desc: colonParts.slice(1).join(' ').slice(0, 22)
+      };
+    }
+
+    const stripped = stripEdgePunct(
+      clean.replace(/^(然后|接着|并且|同时|而且|另外|首先|其次|最后|此外|但是|因此|所以|如果|现在|系统|所有人都?|在此基础上?)/, '')
+    ) || clean;
+
+    if (stripped.length <= 7) {
+      return { title: stripped, desc: clean !== stripped ? clean.slice(0, 20) : '' };
+    }
+    const firstClause = stripEdgePunct(stripped.split(/[，,、\s]/)[0]);
+    const niceTitle = firstClause.length >= 2 && firstClause.length <= 7
+      ? firstClause
+      : stripEdgePunct(stripped.slice(0, 6));
+    return {
+      title: niceTitle || stripped.slice(0, 6),
+      desc: stripped.length > 22 ? stripped.slice(0, 21) + '…' : stripped
+    };
+  }
+
+  /** 将分镜子句切分为 3~5 个清晰信息节点 */
+  function splitToInfographicNodes(sceneText) {
+    const raw = String(sceneText || '').trim();
+    const clean = cleanPure(raw);
+    if (!clean) return [{ title: '核心要点', desc: '' }];
+
+    // 按逗号/顿号/加号/分号拆分出子要点
+    const subParts = clean
+      .split(/[，,、；;+＋。！？!?]+/)
+      .map(s => s.trim())
+      .filter(s => s.length >= 2);
+
+    if (subParts.length >= 2 && subParts.length <= 5) {
+      return subParts.map((p, idx) => extractCardTitleAndDesc(p, idx));
+    }
+    if (subParts.length > 5) {
+      // 合并多余碎片到 5 项以内，视觉最平衡
+      const merged = [];
+      const chunkSz = Math.ceil(subParts.length / 5);
+      for (let i = 0; i < subParts.length; i += chunkSz) {
+        merged.push(subParts.slice(i, i + chunkSz).join('，'));
+      }
+      return merged.slice(0, 5).map((p, idx) => extractCardTitleAndDesc(p, idx));
+    }
+
+    // 单句较短，按语义分成 2~3 个展示节点
+    const base = extractCardTitleAndDesc(raw, 0);
+    return [base];
+  }
+
+  /**
+   * 根据当前全部 scenes 自动构建动态信息图 Deck：
+   * 返回 { chapters: [{ label, startSec, endSec }], slides: [{ sceneIndices, layout, heading, items: [{ title, desc }] }] }
+   */
+  function buildInfographicDeck(scenes, existingSlides) {
+    const list = scenes || [];
+    if (!list.length) return { chapters: [], slides: [] };
+
+    const layoutCycle = ['grid-flow', 'checklist', 'steps', 'mindmap'];
+    const slides = [];
+
+    // 智能决定分镜如何归页：
+    // 若单镜内部就能拆出 >=3 个子要点（如用户长文案按段切镜），该镜独立成一页精美导图；
+    // 若连续多条是简短单句（每句 1 个要点），则每 2~3 镜合并成一页导图，切换高亮！
+    let i = 0;
+    let slideNum = 0;
+
+    while (i < list.length) {
+      const sc = list[i];
+      const nodes = splitToInfographicNodes(sc.text);
+      const prevOverride = existingSlides && existingSlides[slideNum];
+
+      if (nodes.length >= 3) {
+        // 长句/多要点分镜：本镜独占一页导图，镜头播放期间金色聚焦框依次滑过本镜所有节点！
+        const autoLayout = nodes.length === 4 ? 'grid-flow'
+          : (nodes.length === 5 ? (slideNum % 2 === 1 ? 'checklist' : 'steps') : layoutCycle[slideNum % layoutCycle.length]);
+        const headingRaw = stripEdgePunct(
+          cleanPure(sc.text).replace(/^(然后|接着|并且|同时|所有人都?|在此基础上?)/, '')
+        );
+        const firstPhrase = stripEdgePunct(headingRaw.split(/[，,、。！？!?;；]/)[0]);
+        const headingSeed = firstPhrase.length >= 3 && firstPhrase.length <= 10
+          ? firstPhrase
+          : stripEdgePunct(headingRaw.slice(0, 8));
+        const heading = (prevOverride && prevOverride.customHeading) ||
+          headingSeed ||
+          `核心拆解 ${slideNum + 1}`;
+
+        slides.push({
+          id: 'slide_' + slideNum,
+          sceneIndices: [i],
+          mode: 'intra-scene', // 节点在单镜内随进度依次高亮
+          layout: (prevOverride && prevOverride.layout) || autoLayout,
+          heading,
+          items: nodes
+        });
+        i += 1;
+        slideNum += 1;
+      } else {
+        // 短句分镜：合并 2~4 个相邻短句为一页完整导图，每切一镜金色聚焦框切到对应卡片！
+        const groupIndices = [];
+        const groupItems = [];
+        while (i < list.length && groupItems.length < 4) {
+          const curNodes = splitToInfographicNodes(list[i].text);
+          if (curNodes.length >= 3 && groupIndices.length > 0) break;
+          groupIndices.push(i);
+          if (curNodes.length === 2 && groupItems.length <= 2) {
+            groupItems.push({ ...curNodes[0], sceneIdx: i, subSlot: 0, subTotal: 2 });
+            groupItems.push({ ...curNodes[1], sceneIdx: i, subSlot: 1, subTotal: 2 });
+          } else {
+            groupItems.push({ ...extractCardTitleAndDesc(list[i].text, groupItems.length), sceneIdx: i, subSlot: 0, subTotal: 1 });
+          }
+          i += 1;
+        }
+        const autoLayout = layoutCycle[slideNum % layoutCycle.length];
+        const firstClean = stripEdgePunct(cleanPure(list[groupIndices[0]].text).split(/[，,、。！？!?;；]/)[0]).slice(0, 8);
+        const heading = (prevOverride && prevOverride.customHeading) || firstClean || `核心要点 ${slideNum + 1}`;
+        slides.push({
+          id: 'slide_' + slideNum,
+          sceneIndices: groupIndices,
+          mode: 'multi-scene',
+          layout: (prevOverride && prevOverride.layout) || autoLayout,
+          heading,
+          items: groupItems
+        });
+        slideNum += 1;
+      }
+    }
+
+    // 计算时间轴上的章节进度条（自动聚合为 2~4 个大章，同样片底部双/多章节进度条）
+    let totalDur = 0;
+    const sceneTimes = list.map(s => {
+      const start = totalDur;
+      const dur = Math.max(0.5, Number(s.duration) || 3);
+      totalDur += dur;
+      return { start, end: totalDur };
+    });
+
+    const chapters = [];
+    if (slides.length <= 3) {
+      slides.forEach((sl, idx) => {
+        const s0 = sl.sceneIndices[0];
+        const sLast = sl.sceneIndices[sl.sceneIndices.length - 1];
+        chapters.push({
+          label: sl.heading.slice(0, 8) || `第${idx + 1}部分`,
+          startSec: sceneTimes[s0].start,
+          endSec: sceneTimes[sLast].end
+        });
+      });
+    } else {
+      // 超过 3 页时合并为 2~3 个精炼大章节（就像样片的「出场与造型 | 动作与特写」）
+      const half = Math.ceil(slides.length / 2);
+      const groups = [slides.slice(0, half), slides.slice(half)];
+      groups.forEach((g, idx) => {
+        if (!g.length) return;
+        const firstIdx = g[0].sceneIndices[0];
+        const lastSl = g[g.length - 1];
+        const lastIdx = lastSl.sceneIndices[lastSl.sceneIndices.length - 1];
+        const cleanNoPunct = s => String(s || '').replace(/[，,、。！？!?;；:："'“”\s]/g, '');
+        const shortA = cleanNoPunct(g[0].heading).slice(0, 4);
+        const shortB = g.length > 1 ? cleanNoPunct(g[g.length - 1].heading).slice(0, 4) : '';
+        chapters.push({
+          label: shortB && shortB !== shortA ? `${shortA} · ${shortB}` : (cleanNoPunct(g[0].heading).slice(0, 8) || `章节 ${idx + 1}`),
+          startSec: sceneTimes[firstIdx].start,
+          endSec: sceneTimes[lastIdx].end
+        });
+      });
+    }
+
+    return { chapters, slides, totalDuration: totalDur };
   }
 
   /** 本地智能一句话灵感生成结构化脚本（无 API Key 也能用） */
@@ -579,7 +860,7 @@ window.MCP = window.MCP || {};
     return {
       headline: `深度聊聊 · ${t}`,
       subheadline: '精选观点 · 一分钟看懂',
-      theme: 'aurora',
+      theme: 'emerald-board',
       bgmId: 'upbeat',
       script:
         `最近越来越多人开始关注*${t}*，这背后其实藏着一个关键信号。\n` +
@@ -593,11 +874,14 @@ window.MCP = window.MCP || {};
     ASPECT_RATIOS,
     VOICE_PROFILES,
     VISUAL_THEMES,
+    IMAGE_STYLES,
+    INFOGRAPHIC_LAYOUTS,
     SUBTITLE_STYLES,
     BGM_PRESETS,
     SCRIPT_TEMPLATES,
     smartSplitScript,
     estimateSceneDuration,
+    buildInfographicDeck,
     generateLocalScript
   };
 })(window.MCP);

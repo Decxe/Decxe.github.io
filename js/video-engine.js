@@ -1,5 +1,5 @@
 /* ==========================================================================
-   秒成片 · 高清 Canvas 视频渲染引擎 + MediaRecorder 成片导出 + SRT 字幕导出
+   秒成片 · 高清 Canvas 视频渲染引擎 + 样片同款动态信息图引擎 + MP4/SRT 导出
    ========================================================================== */
 
 window.MCP = window.MCP || {};
@@ -34,7 +34,6 @@ window.MCP = window.MCP || {};
   function wrapRichText(ctx, segments, maxWidth, baseFont, boldFont) {
     const chars = [];
     segments.forEach(seg => {
-      // 保留英文单词完整性，中文逐字拆
       const tokens = seg.text.match(/[A-Za-z0-9]+|[\s\S]/g) || [];
       tokens.forEach(tok => {
         chars.push({ token: tok, highlight: seg.highlight });
@@ -56,7 +55,6 @@ window.MCP = window.MCP || {};
       ctx.font = item.highlight ? boldFont : baseFont;
       const w = ctx.measureText(item.token).width;
 
-      // 避免标点出现在行首
       const isLeadPunct = /^[，。！？、；：,.!?;:）》」】]$/.test(item.token);
       if (currentWidth + w > maxWidth && currentLine.length > 0 && !isLeadPunct) {
         lines.push(currentLine);
@@ -68,6 +66,35 @@ window.MCP = window.MCP || {};
       }
     }
     if (currentLine.length > 0) lines.push(currentLine);
+    return lines;
+  }
+
+  /** 普通文本换行辅助（用于导图卡片内部排版） */
+  function wrapPlainText(ctx, text, maxWidth, maxLines = 3) {
+    const raw = String(text || '').trim();
+    if (!raw) return [];
+    const tokens = raw.match(/[A-Za-z0-9]+|[\s\S]/g) || [];
+    const lines = [];
+    let cur = '';
+    for (let i = 0; i < tokens.length; i++) {
+      const test = cur + tokens[i];
+      if (ctx.measureText(test).width > maxWidth && cur.length > 0) {
+        lines.push(cur);
+        cur = tokens[i];
+        if (lines.length >= maxLines - 1) {
+          // 剩余拼到最后一行并截断
+          let rest = cur + tokens.slice(i + 1).join('');
+          while (rest.length > 1 && ctx.measureText(rest + '…').width > maxWidth) {
+            rest = rest.slice(0, -1);
+          }
+          lines.push(rest + (rest.length < (cur + tokens.slice(i + 1).join('')).length ? '…' : ''));
+          return lines;
+        }
+      } else {
+        cur = test;
+      }
+    }
+    if (cur) lines.push(cur);
     return lines;
   }
 
@@ -83,7 +110,6 @@ window.MCP = window.MCP || {};
     ctx.closePath();
   }
 
-  /** 缓动函数 */
   function easeOutCubic(t) {
     const x = Math.max(0, Math.min(1, t));
     return 1 - Math.pow(1 - x, 3);
@@ -119,17 +145,10 @@ window.MCP = window.MCP || {};
     if (kenBurns) {
       const mode = sceneIdx % 4;
       const p = easeInOutQuad(progress);
-      if (mode === 0) {
-        scale = 1.02 + p * 0.1;
-      } else if (mode === 1) {
-        scale = 1.12 - p * 0.1;
-      } else if (mode === 2) {
-        scale = 1.1;
-        tx = (p - 0.5) * W * 0.06;
-      } else {
-        scale = 1.1;
-        ty = (0.5 - p) * H * 0.05;
-      }
+      if (mode === 0) scale = 1.02 + p * 0.1;
+      else if (mode === 1) scale = 1.12 - p * 0.1;
+      else if (mode === 2) { scale = 1.1; tx = (p - 0.5) * W * 0.06; }
+      else { scale = 1.1; ty = (0.5 - p) * H * 0.05; }
     }
 
     ctx.save();
@@ -140,11 +159,66 @@ window.MCP = window.MCP || {};
     return true;
   }
 
-  /** 绘制 8 种电影级动态视觉背景主题 */
+  /** 绘制矢量小图标（用于思维导图与清单卡，无 Emoji 字体失真） */
+  function drawVectorBadgeIcon(ctx, typeIdx, cx, cy, r, color) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.fillStyle = '#ffffff';
+    ctx.lineWidth = Math.max(1.8, r * 0.16);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const k = r * 0.48;
+    const mod = typeIdx % 4;
+    if (mod === 0) {
+      // 对勾 Check
+      ctx.beginPath();
+      ctx.moveTo(cx - k * 0.75, cy + k * 0.05);
+      ctx.lineTo(cx - k * 0.15, cy + k * 0.65);
+      ctx.lineTo(cx + k * 0.85, cy - k * 0.55);
+      ctx.stroke();
+    } else if (mod === 1) {
+      // 镜头/眼睛
+      ctx.beginPath();
+      ctx.arc(cx, cy, k * 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, k * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mod === 2) {
+      // 闪电/星芒
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - k * 0.8);
+      ctx.lineTo(cx + k * 0.25, cy - k * 0.25);
+      ctx.lineTo(cx + k * 0.8, cy);
+      ctx.lineTo(cx + k * 0.25, cy + k * 0.25);
+      ctx.lineTo(cx, cy + k * 0.8);
+      ctx.lineTo(cx - k * 0.25, cy + k * 0.25);
+      ctx.lineTo(cx - k * 0.8, cy);
+      ctx.lineTo(cx - k * 0.25, cy - k * 0.25);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // 人物/靶心
+      ctx.beginPath();
+      ctx.arc(cx, cy - k * 0.28, k * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx, cy + k * 0.65, k * 0.55, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** 绘制 9 种电影级动态视觉背景主题 */
   function drawThemeBackground(ctx, theme, W, H, t, sceneIdx) {
     const minDim = Math.min(W, H);
 
-    // 底层渐变
     const grad = ctx.createLinearGradient(0, 0, W * 0.65, H);
     grad.addColorStop(0, theme.bg[0]);
     grad.addColorStop(0.55, theme.bg[1]);
@@ -152,7 +226,7 @@ window.MCP = window.MCP || {};
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    // 动态流体光球 (所有主题均有柔和环境光变化)
+    // 动态流体光球
     const phase = t * 0.45 + sceneIdx * 1.4;
     theme.blobs.forEach((color, idx) => {
       const cx = W * (0.2 + 0.6 * ((Math.sin(phase * (0.7 + idx * 0.25) + idx * 2.1) + 1) / 2));
@@ -165,9 +239,28 @@ window.MCP = window.MCP || {};
       ctx.fillRect(0, 0, W, H);
     });
 
-    // 主题专属精致装饰层
-    if (theme.id === 'cyber') {
-      // 赛博透视网格
+    if (theme.id === 'emerald-board') {
+      // 样片同款：深墨绿底上的精致大尺度几何轨道弧线与微妙网格
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+      ctx.lineWidth = Math.max(1, minDim * 0.0018);
+      const cx = W * 0.52;
+      const cy = H * 0.44;
+      for (let i = 1; i <= 4; i++) {
+        ctx.beginPath();
+        ctx.ellipse(
+          cx,
+          cy,
+          W * (0.28 + i * 0.13),
+          H * (0.14 + i * 0.075),
+          -0.25 + Math.sin(t * 0.12 + i) * 0.04,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (theme.id === 'cyber') {
       ctx.save();
       ctx.strokeStyle = 'rgba(34, 211, 238, 0.14)';
       ctx.lineWidth = Math.max(1, minDim * 0.0018);
@@ -188,7 +281,6 @@ window.MCP = window.MCP || {};
         ctx.lineTo(W, y);
         ctx.stroke();
       }
-      // 地平线霓虹光带
       const glow = ctx.createLinearGradient(0, horizonY - 40, 0, horizonY + 40);
       glow.addColorStop(0, 'rgba(217,70,239,0)');
       glow.addColorStop(0.5, 'rgba(217,70,239,0.22)');
@@ -197,7 +289,6 @@ window.MCP = window.MCP || {};
       ctx.fillRect(0, horizonY - 40, W, 80);
       ctx.restore();
     } else if (theme.id === 'cosmos') {
-      // 科技星云与星座连线
       ctx.save();
       const count = 26;
       const pts = [];
@@ -213,9 +304,7 @@ window.MCP = window.MCP || {};
       const maxDist = minDim * 0.24;
       for (let i = 0; i < pts.length; i++) {
         for (let j = i + 1; j < pts.length; j++) {
-          const dx = pts[i].x - pts[j].x;
-          const dy = pts[i].y - pts[j].y;
-          const d = Math.hypot(dx, dy);
+          const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
           if (d < maxDist) {
             ctx.globalAlpha = (1 - d / maxDist) * 0.4;
             ctx.beginPath();
@@ -234,7 +323,6 @@ window.MCP = window.MCP || {};
       });
       ctx.restore();
     } else if (theme.id === 'minimal') {
-      // 极简杂志感网格与留白装饰框
       ctx.save();
       ctx.strokeStyle = 'rgba(24, 24, 27, 0.05)';
       ctx.lineWidth = 1;
@@ -251,9 +339,7 @@ window.MCP = window.MCP || {};
       ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
       ctx.restore();
     } else if (theme.id === 'guofeng') {
-      // 国风远山剪影 + 动态水墨环 + 传统朱红印章
       ctx.save();
-      // 柔和墨韵同心圆
       for (let k = 0; k < 3; k++) {
         const rad = minDim * (0.22 + k * 0.12 + Math.sin(t * 0.4 + k) * 0.02);
         ctx.strokeStyle = `rgba(68, 64, 60, ${0.09 - k * 0.022})`;
@@ -262,7 +348,6 @@ window.MCP = window.MCP || {};
         ctx.arc(W * 0.72, H * 0.34, rad, 0, Math.PI * 2);
         ctx.stroke();
       }
-      // 远山层叠曲线
       for (let layer = 0; layer < 2; layer++) {
         ctx.fillStyle = layer === 0 ? 'rgba(68, 64, 60, 0.11)' : 'rgba(41, 37, 36, 0.16)';
         ctx.beginPath();
@@ -276,7 +361,6 @@ window.MCP = window.MCP || {};
         ctx.closePath();
         ctx.fill();
       }
-      // 右上角朱红印章
       const sealSize = minDim * 0.058;
       const sx = W - minDim * 0.11;
       const sy = H * 0.08;
@@ -290,21 +374,18 @@ window.MCP = window.MCP || {};
       ctx.fillText('片', sx + sealSize / 2, sy + sealSize / 2 + 1);
       ctx.restore();
     } else if (theme.id === 'cinema') {
-      // 电影胶片聚光 + 上下电影黑边暗角
       ctx.save();
       const vig = ctx.createRadialGradient(W / 2, H / 2, minDim * 0.2, W / 2, H / 2, Math.max(W, H) * 0.72);
       vig.addColorStop(0, 'rgba(0,0,0,0)');
       vig.addColorStop(1, 'rgba(0,0,0,0.62)');
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, W, H);
-      // 精致电影暗金细线
       const barH = Math.round(H * 0.045);
       ctx.fillStyle = 'rgba(0,0,0,0.72)';
       ctx.fillRect(0, 0, W, barH);
       ctx.fillRect(0, H - barH, W, barH);
       ctx.restore();
     } else if (theme.id === 'dopamine') {
-      // 多巴胺漂浮潮流几何图形
       ctx.save();
       for (let i = 0; i < 7; i++) {
         const px = W * ((i * 0.19 + 0.1) % 1) + Math.sin(t * 0.8 + i) * minDim * 0.04;
@@ -325,7 +406,6 @@ window.MCP = window.MCP || {};
       }
       ctx.restore();
     } else {
-      // aurora & sunset 漂浮光斑微粒
       ctx.save();
       for (let i = 0; i < 18; i++) {
         const seedX = ((Math.sin(i * 45.23) * 10000) % 1 + 1) % 1;
@@ -388,19 +468,54 @@ window.MCP = window.MCP || {};
       return { index: 0, scene: scenes[0], localTime: 0, duration: 3, progress: 0, totalDuration: total };
     }
 
-    /** 渲染单镜画面背景层（主题 + 可选上传图片/视频 + 遮罩） */
+    /** 定位当前时间对应的动态信息图 Slide 及当前高亮节点索引 */
+    locateInfographicState(state, loc) {
+      const deck = state.infographicDeck || ns.TEMPLATES.buildInfographicDeck(state.scenes);
+      const slides = deck.slides || [];
+      if (!slides.length) return { deck, slide: null, slideIdx: 0, activeItemIdx: 0, slideEnter: 1 };
+
+      let foundIdx = 0;
+      for (let i = 0; i < slides.length; i++) {
+        if (slides[i].sceneIndices.includes(loc.index)) {
+          foundIdx = i;
+          break;
+        }
+      }
+      const slide = slides[foundIdx];
+      let activeItemIdx = 0;
+      if (slide.mode === 'intra-scene') {
+        activeItemIdx = Math.min(slide.items.length - 1, Math.floor(loc.progress * slide.items.length));
+      } else {
+        // 找到匹配当前 sceneIdx 及子时隙的卡片
+        const matching = [];
+        slide.items.forEach((it, idx) => {
+          if (it.sceneIdx === loc.index) matching.push(idx);
+        });
+        if (matching.length > 0) {
+          const sub = Math.min(matching.length - 1, Math.floor(loc.progress * matching.length));
+          activeItemIdx = matching[sub];
+        }
+      }
+
+      const isFirstSceneOfSlide = slide.sceneIndices[0] === loc.index;
+      const slideEnter = isFirstSceneOfSlide ? easeOutCubic(Math.min(1, loc.localTime / 0.35)) : 1;
+
+      return { deck, slide, slideIdx: foundIdx, activeItemIdx, slideEnter };
+    }
+
+    /** 渲染单镜画面背景层（主题 + 可选上传/AI生成图片视频 + 遮罩） */
     _renderSceneVisual(ctx, state, scene, sceneIdx, localProgress, globalTime, W, H) {
       const theme = ns.TEMPLATES.VISUAL_THEMES.find(th => th.id === state.themeId) || ns.TEMPLATES.VISUAL_THEMES[0];
       drawThemeBackground(ctx, theme, W, H, globalTime, sceneIdx);
 
-      // 若该分镜有上传图片/视频素材
-      if (scene && scene.media && scene.media.el) {
+      // 导图模式下如用户未特意给单镜换图，默认保持干净几何导图板背景；非导图模式正常展示素材/AI图
+      if (state.renderMode !== 'infographic' && scene && scene.media && scene.media.el) {
         const drew = drawMediaCover(ctx, scene.media, W, H, localProgress, sceneIdx, state.kenBurns);
         if (drew && state.scrimOpacity > 0) {
           const scrim = ctx.createLinearGradient(0, 0, 0, H);
           const op = state.scrimOpacity / 100;
-          scrim.addColorStop(0, `rgba(6, 9, 15, ${op * 0.95})`);
-          scrim.addColorStop(0.5, `rgba(6, 9, 15, ${op * 0.58})`);
+          scrim.addColorStop(0, `rgba(6, 9, 15, ${op * 0.92})`);
+          scrim.addColorStop(0.5, `rgba(6, 9, 15, ${op * 0.50})`);
           scrim.addColorStop(1, `rgba(6, 9, 15, ${Math.min(0.92, op * 1.15)})`);
           ctx.fillStyle = scrim;
           ctx.fillRect(0, 0, W, H);
@@ -408,7 +523,7 @@ window.MCP = window.MCP || {};
       }
     }
 
-    /** 渲染完整帧（含转场、标题栏、声波、花字字幕、进度条、水印、可选预览安全区） */
+    /** 渲染完整帧 */
     renderFrame(canvas, state, globalTime, options = {}) {
       const ctx = canvas.getContext('2d');
       const W = canvas.width;
@@ -418,14 +533,15 @@ window.MCP = window.MCP || {};
       const theme = ns.TEMPLATES.VISUAL_THEMES.find(th => th.id === state.themeId) || ns.TEMPLATES.VISUAL_THEMES[0];
       const loc = this.locateScene(scenes, globalTime);
       const scene = loc.scene;
-      const hasMedia = !!(scene && scene.media && scene.media.el);
+      const isInfographic = state.renderMode === 'infographic';
+      const hasMedia = !isInfographic && !!(scene && scene.media && scene.media.el);
       const effectiveLight = theme.isLight && !hasMedia;
 
       ctx.clearRect(0, 0, W, H);
 
       // 1. 画面背景层 + 转场过渡
       const trans = state.transition || 'fade';
-      if (trans !== 'none' && loc.index > 0 && loc.localTime < TRANSITION_SEC) {
+      if (!isInfographic && trans !== 'none' && loc.index > 0 && loc.localTime < TRANSITION_SEC) {
         this._ensureScratch(W, H);
         const ctxA = this.scratchA.getContext('2d');
         const ctxB = this.scratchB.getContext('2d');
@@ -460,23 +576,24 @@ window.MCP = window.MCP || {};
         this._renderSceneVisual(ctx, state, scene, loc.index, loc.progress, globalTime, W, H);
       }
 
-      // 2. 顶部吸睛标题栏
-      if (state.showHeadline && (state.headline || state.subheadline)) {
-        this._drawHeadline(ctx, state, theme, effectiveLight, W, H, minDim, globalTime, options);
+      if (isInfographic) {
+        // ====== 样片同款：动态信息图 / 思维导图完整排版 ======
+        this._renderInfographicOverlay(ctx, state, theme, effectiveLight, loc, globalTime, W, H, minDim, options);
+      } else {
+        // ====== 潮流背景 / AI分镜生图常规排版 ======
+        if (state.showHeadline && (state.headline || state.subheadline)) {
+          this._drawHeadline(ctx, state, theme, effectiveLight, W, H, minDim, globalTime, options);
+        }
+        if (state.showWaveform) {
+          this._drawWaveform(ctx, theme, effectiveLight, W, H, minDim, globalTime, state.subtitlePosition);
+        }
+        if (scene && scene.text) {
+          this._drawSubtitle(ctx, state, theme, effectiveLight, scene.text, loc.progress, loc.localTime, W, H, minDim, options);
+        }
       }
 
-      // 3. 动态音频律动频谱条
-      if (state.showWaveform) {
-        this._drawWaveform(ctx, theme, effectiveLight, W, H, minDim, globalTime, state.subtitlePosition);
-      }
-
-      // 4. 爆款同步花字字幕
-      if (scene && scene.text) {
-        this._drawSubtitle(ctx, state, theme, effectiveLight, scene.text, loc.progress, loc.localTime, W, H, minDim, options);
-      }
-
-      // 5. 底部精致全局进度细条
-      if (loc.totalDuration > 0) {
+      // 底部精致全局进度细条（非导图模式显示在最底端）
+      if (!isInfographic && loc.totalDuration > 0) {
         const pct = Math.max(0, Math.min(1, globalTime / loc.totalDuration));
         const barH = Math.max(4, Math.round(minDim * 0.0055));
         ctx.fillStyle = effectiveLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.14)';
@@ -489,34 +606,566 @@ window.MCP = window.MCP || {};
         ctx.fillRect(0, H - barH, W * pct, barH);
       }
 
-      // 6. 角落品牌水印
+      // 角落品牌水印
       if (state.showWatermark && state.watermarkText) {
         ctx.save();
         const wmFont = Math.round(minDim * 0.025);
         ctx.font = `600 ${wmFont}px "PingFang SC","Microsoft YaHei",sans-serif`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        ctx.fillStyle = effectiveLight ? 'rgba(24,24,27,0.45)' : 'rgba(255,255,255,0.52)';
-        ctx.fillText(state.watermarkText, Math.round(minDim * 0.045), Math.round(minDim * 0.04));
+        ctx.fillStyle = effectiveLight ? 'rgba(24,24,27,0.45)' : 'rgba(255,255,255,0.48)';
+        ctx.fillText(state.watermarkText, Math.round(minDim * 0.045), Math.round(minDim * 0.036));
         ctx.restore();
       }
 
-      // 7. 预览专用：平台安全区辅助线（导出视频时不绘制）
+      // 预览专用：平台安全区辅助线
       if (options.showSafeGuide) {
         this._drawSafeGuide(ctx, W, H, minDim);
       }
+    }
+
+    /* ======================================================================
+       样片同款 · 动态信息图 / 思维导图专属渲染管线
+       ====================================================================== */
+    _renderInfographicOverlay(ctx, state, theme, isLight, loc, globalTime, W, H, minDim, options) {
+      const isPortrait = H >= W;
+      const info = this.locateInfographicState(state, loc);
+      const slide = info.slide;
+      const deck = info.deck;
+
+      // 1. 顶部醒目大标题 + 彩虹渐变细分割线
+      const headerTopY = isPortrait ? H * 0.115 : H * 0.065;
+      const titleSize = Math.round(minDim * (isPortrait ? 0.056 : 0.046));
+      const titleText = (state.headline || '核心结构化讲解').trim();
+
+      ctx.save();
+      ctx.font = `800 ${titleSize}px "PingFang SC","Microsoft YaHei",sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = isLight ? '#18181b' : '#ffffff';
+      const titleLines = wrapPlainText(ctx, titleText, W * 0.86, 2);
+      const titleLineH = titleSize * 1.32;
+      titleLines.forEach((line, idx) => {
+        ctx.fillText(line, W / 2, headerTopY + idx * titleLineH);
+      });
+
+      const dividerY = headerTopY + titleLines.length * titleLineH + minDim * (isPortrait ? 0.042 : 0.025);
+      const divH = Math.max(3, Math.round(minDim * 0.005));
+      const rainbow = ctx.createLinearGradient(0, dividerY, W, dividerY);
+      rainbow.addColorStop(0, '#facc15');
+      rainbow.addColorStop(0.28, '#fb923c');
+      rainbow.addColorStop(0.55, '#f472b6');
+      rainbow.addColorStop(0.8, '#22d3ee');
+      rainbow.addColorStop(1, '#4ade80');
+      ctx.fillStyle = rainbow;
+      ctx.fillRect(0, dividerY, W, divH);
+      ctx.restore();
+
+      // 2. 中部动态信息图主舞台区域
+      const chapterBarY = isPortrait ? H * 0.645 : H * 0.745;
+      const stageTop = dividerY + minDim * 0.032;
+      const stageH = Math.max(120, chapterBarY - stageTop - minDim * 0.028);
+
+      if (slide) {
+        ctx.save();
+        const enter = options.staticPreview ? 1 : (0.78 + 0.22 * info.slideEnter);
+        ctx.globalAlpha = enter;
+
+        // 信息图分节副标题（醒目亮黄色）
+        const secFont = Math.round(minDim * (isPortrait ? 0.04 : 0.034));
+        ctx.font = `800 ${secFont}px "PingFang SC","Microsoft YaHei",sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = isLight ? '#047857' : '#facc15';
+        ctx.fillText(slide.heading || '', W / 2, stageTop);
+
+        const bodyTop = stageTop + secFont * 1.55;
+        const bodyH = Math.max(80, stageTop + stageH - bodyTop);
+        const bodyX = W * 0.06;
+        const bodyW = W * 0.88;
+
+        const layout = slide.layout || 'grid-flow';
+        if (layout === 'grid-flow') {
+          this._drawInfoGridFlow(ctx, slide.items, info.activeItemIdx, bodyX, bodyTop, bodyW, bodyH, minDim, isLight, globalTime);
+        } else if (layout === 'checklist') {
+          this._drawInfoChecklist(ctx, slide.items, info.activeItemIdx, bodyX, bodyTop, bodyW, bodyH, minDim, isLight, globalTime);
+        } else if (layout === 'steps') {
+          this._drawInfoSteps(ctx, slide.items, info.activeItemIdx, bodyX, bodyTop, bodyW, bodyH, minDim, isLight, globalTime);
+        } else {
+          this._drawInfoMindmap(ctx, slide.heading, slide.items, info.activeItemIdx, bodyX, bodyTop, bodyW, bodyH, minDim, isLight, globalTime);
+        }
+        ctx.restore();
+      }
+
+      // 3. 中下部章节进度条（样片同款「出场与造型 | 动作与特写」）
+      this._drawChapterProgressBar(ctx, deck.chapters, globalTime, W, chapterBarY, minDim, isLight);
+
+      // 4. 底部同步字幕（清晰居中在章节条下方）
+      if (loc.scene && loc.scene.text) {
+        const subCenterY = isPortrait ? H * 0.74 : H * 0.875;
+        this._drawInfographicSubtitle(ctx, state, loc.scene.text, loc.progress, loc.localTime, W, subCenterY, minDim, isLight, options);
+      }
+
+      // 5. 可选微弱声波装饰（位于最底部）
+      if (state.showWaveform) {
+        this._drawWaveform(ctx, theme, isLight, W, H, minDim, globalTime, 'bottom');
+      }
+    }
+
+    /** 版式 1：2×2 流程连线图（对应样片 00:00–00:13） */
+    _drawInfoGridFlow(ctx, items, activeIdx, x, y, w, h, minDim, isLight, t) {
+      const list = (items || []).slice(0, 4);
+      const count = Math.max(1, list.length);
+      const cols = count === 1 ? 1 : 2;
+      const rows = count <= 2 ? 1 : 2;
+      const gapX = w * 0.09;
+      const gapY = h * 0.16;
+      const cardW = (w - gapX * (cols - 1)) / cols;
+      const cardH = Math.min(minDim * 0.24, (h - gapY * (rows - 1)) / rows);
+      const totalGridH = rows * cardH + (rows - 1) * gapY;
+      const startY = y + (h - totalGridH) / 2;
+
+      const rects = [];
+      list.forEach((item, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const cx = x + col * (cardW + gapX);
+        const cy = startY + row * (cardH + gapY);
+        rects.push({ x: cx, y: cy, w: cardW, h: cardH });
+      });
+
+      // 绘制卡片之间的流程连接箭头线
+      ctx.save();
+      ctx.strokeStyle = isLight ? 'rgba(5,150,105,0.45)' : 'rgba(250, 204, 21, 0.55)';
+      ctx.lineWidth = Math.max(2, minDim * 0.003);
+      for (let i = 0; i < rects.length - 1; i++) {
+        const a = rects[i];
+        const b = rects[i + 1];
+        ctx.beginPath();
+        if (Math.abs(a.y - b.y) < 5) {
+          // 同行水平箭头
+          const x1 = a.x + a.w + 6;
+          const x2 = b.x - 6;
+          const my = a.y + a.h / 2;
+          ctx.moveTo(x1, my);
+          ctx.lineTo(x2, my);
+          ctx.stroke();
+          // 箭头
+          ctx.beginPath();
+          ctx.moveTo(x2 - 8, my - 5);
+          ctx.lineTo(x2, my);
+          ctx.lineTo(x2 - 8, my + 5);
+          ctx.stroke();
+        } else {
+          // 跨行折线连接
+          const sx = a.x + a.w / 2;
+          const sy = a.y + a.h + 4;
+          const ex = b.x + b.w / 2;
+          const ey = b.y - 4;
+          const midY = (sy + ey) / 2;
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx, midY);
+          ctx.lineTo(ex, midY);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      // 绘制各节点卡片 + 发光金色聚焦框
+      list.forEach((item, idx) => {
+        const r = rects[idx];
+        const isActive = idx === activeIdx;
+        const pulse = isActive ? (1 + Math.sin(t * 6) * 0.015) : 1;
+
+        ctx.save();
+        ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
+        ctx.scale(pulse, pulse);
+
+        const hw = r.w / 2;
+        const hh = r.h / 2;
+        roundRectPath(ctx, -hw, -hh, r.w, r.h, minDim * 0.022);
+        ctx.fillStyle = isActive
+          ? (isLight ? 'rgba(5, 150, 105, 0.14)' : 'rgba(250, 204, 21, 0.15)')
+          : (isLight ? 'rgba(255, 255, 255, 0.65)' : 'rgba(255, 255, 255, 0.05)');
+        ctx.fill();
+
+        ctx.lineWidth = isActive ? Math.max(3, minDim * 0.0048) : Math.max(1, minDim * 0.0018);
+        ctx.strokeStyle = isActive
+          ? (isLight ? '#059669' : '#facc15')
+          : (isLight ? 'rgba(24,24,27,0.14)' : 'rgba(255, 255, 255, 0.16)');
+        if (isActive && !isLight) {
+          ctx.shadowColor = 'rgba(250, 204, 21, 0.55)';
+          ctx.shadowBlur = 18;
+        }
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // 标题与副文案
+        const tFs = Math.round(minDim * 0.036);
+        const dFs = Math.round(minDim * 0.024);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        ctx.font = `800 ${tFs}px "PingFang SC","Microsoft YaHei",sans-serif`;
+        ctx.fillStyle = isActive ? (isLight ? '#047857' : '#fef08a') : (isLight ? '#18181b' : '#ffffff');
+        const hasDesc = !!(item.desc && item.desc !== item.title);
+        ctx.fillText(item.title, 0, hasDesc ? -r.h * 0.17 : 0);
+
+        if (hasDesc) {
+          ctx.font = `500 ${dFs}px "PingFang SC","Microsoft YaHei",sans-serif`;
+          ctx.fillStyle = isLight ? 'rgba(24,24,27,0.72)' : 'rgba(255, 255, 255, 0.78)';
+          const dLines = wrapPlainText(ctx, item.desc, r.w * 0.86, 2);
+          dLines.forEach((dl, di) => {
+            ctx.fillText(dl, 0, r.h * 0.14 + di * (dFs * 1.28));
+          });
+        }
+        ctx.restore();
+      });
+    }
+
+    /** 版式 2：居中图标清单勾选卡（对应样片 00:14–00:24） */
+    _drawInfoChecklist(ctx, items, activeIdx, x, y, w, h, minDim, isLight, t) {
+      const list = (items || []).slice(0, 5);
+      const count = Math.max(1, list.length);
+      const rowH = Math.min(minDim * 0.105, (h * 0.92) / count);
+      const gap = Math.min(minDim * 0.022, (h - rowH * count) / Math.max(1, count));
+      const totalH = count * rowH + (count - 1) * gap;
+      const startY = y + (h - totalH) / 2;
+      const itemW = Math.min(w * 0.82, minDim * 0.68);
+      const itemX = x + (w - itemW) / 2;
+      const badgeColors = ['#facc15', '#34d399', '#fb7185', '#38bdf8', '#a78bfa'];
+
+      list.forEach((item, idx) => {
+        const ry = startY + idx * (rowH + gap);
+        const isActive = idx === activeIdx;
+        const isPassed = idx <= activeIdx;
+
+        ctx.save();
+        ctx.globalAlpha = isPassed ? 1 : 0.45;
+
+        roundRectPath(ctx, itemX, ry, itemW, rowH, rowH * 0.28);
+        ctx.fillStyle = isActive
+          ? (isLight ? 'rgba(5, 150, 105, 0.14)' : 'rgba(250, 204, 21, 0.14)')
+          : (isLight ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.04)');
+        ctx.fill();
+
+        if (isActive) {
+          ctx.lineWidth = Math.max(2.5, minDim * 0.0042);
+          ctx.strokeStyle = isLight ? '#059669' : '#facc15';
+          if (!isLight) {
+            ctx.shadowColor = 'rgba(250, 204, 21, 0.48)';
+            ctx.shadowBlur = 14;
+          }
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        }
+
+        // 左侧圆章对勾
+        const iconR = rowH * 0.28;
+        const iconCx = itemX + rowH * 0.55;
+        const iconCy = ry + rowH / 2;
+        drawVectorBadgeIcon(ctx, 0, iconCx, iconCy, iconR, badgeColors[idx % badgeColors.length]);
+
+        // 右侧文字
+        const fs = Math.round(minDim * 0.036);
+        ctx.font = `${isActive ? 800 : 700} ${fs}px "PingFang SC","Microsoft YaHei",sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = isActive ? (isLight ? '#047857' : '#fef08a') : (isLight ? '#18181b' : '#ffffff');
+        const label = item.desc && item.desc.length <= 14 ? item.desc : item.title;
+        ctx.fillText(label, iconCx + iconR + minDim * 0.028, iconCy + 1);
+        ctx.restore();
+      });
+    }
+
+    /** 版式 3：横向步骤卡片流程（对应样片 00:25–00:42） */
+    _drawInfoSteps(ctx, items, activeIdx, x, y, w, h, minDim, isLight, t) {
+      const list = (items || []).slice(0, 5);
+      const count = Math.max(1, list.length);
+      const gap = Math.max(8, w * 0.025);
+      const cardW = (w - gap * (count - 1)) / count;
+      const cardH = Math.min(h * 0.78, minDim * 0.44);
+      const cy = y + (h - cardH) / 2;
+
+      list.forEach((item, idx) => {
+        const cx = x + idx * (cardW + gap);
+        const isActive = idx === activeIdx;
+        const lift = isActive ? -minDim * 0.018 : 0;
+
+        ctx.save();
+        roundRectPath(ctx, cx, cy + lift, cardW, cardH, minDim * 0.022);
+        ctx.fillStyle = isActive
+          ? (isLight ? 'rgba(5, 150, 105, 0.14)' : 'rgba(250, 204, 21, 0.15)')
+          : (isLight ? 'rgba(255, 255, 255, 0.65)' : 'rgba(255, 255, 255, 0.06)');
+        ctx.fill();
+
+        ctx.lineWidth = isActive ? Math.max(2.8, minDim * 0.0044) : Math.max(1, minDim * 0.0018);
+        ctx.strokeStyle = isActive
+          ? (isLight ? '#059669' : '#facc15')
+          : (isLight ? 'rgba(24,24,27,0.16)' : 'rgba(255, 255, 255, 0.18)');
+        if (isActive && !isLight) {
+          ctx.shadowColor = 'rgba(250, 204, 21, 0.5)';
+          ctx.shadowBlur = 16;
+        }
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // 卡片标题
+        const tFs = Math.round(Math.min(minDim * 0.032, cardW * 0.22));
+        const dFs = Math.round(Math.min(minDim * 0.022, cardW * 0.16));
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = `800 ${tFs}px "PingFang SC","Microsoft YaHei",sans-serif`;
+        ctx.fillStyle = isActive ? (isLight ? '#047857' : '#fef08a') : (isLight ? '#18181b' : '#ffffff');
+        const tLines = wrapPlainText(ctx, item.title, cardW * 0.84, 2);
+        const titleStartY = cy + lift + cardH * 0.16;
+        tLines.forEach((tl, ti) => {
+          ctx.fillText(tl, cx + cardW / 2, titleStartY + ti * (tFs * 1.25));
+        });
+
+        // 卡片说明
+        const desc = item.desc && item.desc !== item.title ? item.desc : '';
+        if (desc) {
+          ctx.font = `500 ${dFs}px "PingFang SC","Microsoft YaHei",sans-serif`;
+          ctx.fillStyle = isLight ? 'rgba(24,24,27,0.68)' : 'rgba(255, 255, 255, 0.78)';
+          const dLines = wrapPlainText(ctx, desc, cardW * 0.84, 3);
+          const descY = titleStartY + tLines.length * (tFs * 1.25) + cardH * 0.07;
+          dLines.forEach((dl, di) => {
+            ctx.fillText(dl, cx + cardW / 2, descY + di * (dFs * 1.3));
+          });
+        }
+
+        // 底部小点进度装饰
+        const dotR = Math.max(2, minDim * 0.004);
+        const dotY = cy + lift + cardH - cardH * 0.1;
+        for (let d = 0; d < count; d++) {
+          const dx = cx + cardW / 2 + (d - (count - 1) / 2) * (dotR * 3.2);
+          ctx.fillStyle = d === idx ? (isLight ? '#059669' : '#facc15') : 'rgba(255,255,255,0.22)';
+          ctx.beginPath();
+          ctx.arc(dx, dotY, dotR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 卡片间向右小箭头
+        if (idx < count - 1) {
+          ctx.fillStyle = isLight ? 'rgba(5,150,105,0.45)' : 'rgba(250, 204, 21, 0.55)';
+          const ax = cx + cardW + gap / 2;
+          const ay = cy + cardH / 2;
+          ctx.beginPath();
+          ctx.moveTo(ax - 3, ay - 5);
+          ctx.lineTo(ax + 4, ay);
+          ctx.lineTo(ax - 3, ay + 5);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+    }
+
+    /** 版式 4：中心发散思维导图（对应样片 00:43–00:55） */
+    _drawInfoMindmap(ctx, heading, items, activeIdx, x, y, w, h, minDim, isLight, t) {
+      const list = (items || []).slice(0, 4);
+      const count = Math.max(1, list.length);
+      const hubR = Math.min(w * 0.16, h * 0.25, minDim * 0.145);
+      const hubX = x + hubR + w * 0.03;
+      const hubY = y + h / 2;
+
+      const rightX = hubX + hubR + w * 0.12;
+      const rightW = Math.max(120, x + w - rightX);
+      const rowH = Math.min(minDim * 0.12, (h * 0.92) / count);
+      const gap = Math.min(minDim * 0.025, (h - rowH * count) / Math.max(1, count));
+      const totalH = count * rowH + (count - 1) * gap;
+      const startY = y + (h - totalH) / 2;
+      const badgeColors = ['#facc15', '#34d399', '#fb7185', '#38bdf8'];
+
+      // 1. 弯曲发散连线
+      list.forEach((item, idx) => {
+        const targetY = startY + idx * (rowH + gap) + rowH / 2;
+        const isActive = idx === activeIdx;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(hubX + hubR, hubY);
+        const ctrlX = (hubX + hubR + rightX) / 2;
+        ctx.bezierCurveTo(ctrlX, hubY, ctrlX, targetY, rightX - 6, targetY);
+        ctx.strokeStyle = isActive
+          ? (isLight ? '#059669' : '#facc15')
+          : (isLight ? 'rgba(24,24,27,0.18)' : 'rgba(255, 255, 255, 0.22)');
+        ctx.lineWidth = isActive ? Math.max(3, minDim * 0.0045) : Math.max(1.5, minDim * 0.0022);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // 2. 左侧发光中心圆 Hub
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(hubX, hubY, hubR, 0, Math.PI * 2);
+      ctx.fillStyle = isLight ? 'rgba(5, 150, 105, 0.14)' : 'rgba(250, 204, 21, 0.14)';
+      ctx.fill();
+      ctx.lineWidth = Math.max(3, minDim * 0.0046);
+      ctx.strokeStyle = isLight ? '#059669' : '#facc15';
+      if (!isLight) {
+        ctx.shadowColor = 'rgba(250, 204, 21, 0.45)';
+        ctx.shadowBlur = 18;
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      const hubFs = Math.round(minDim * 0.032);
+      ctx.font = `800 ${hubFs}px "PingFang SC","Microsoft YaHei",sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = isLight ? '#047857' : '#fef08a';
+      const hLines = wrapPlainText(ctx, heading || '核心亮点', hubR * 1.65, 2);
+      hLines.forEach((hl, hi) => {
+        const ly = hubY + (hi - (hLines.length - 1) / 2) * (hubFs * 1.25);
+        ctx.fillText(hl, hubX, ly);
+      });
+      ctx.restore();
+
+      // 3. 右侧分支卡片行
+      list.forEach((item, idx) => {
+        const ry = startY + idx * (rowH + gap);
+        const isActive = idx === activeIdx;
+
+        ctx.save();
+        roundRectPath(ctx, rightX, ry, rightW, rowH, rowH * 0.26);
+        ctx.fillStyle = isActive
+          ? (isLight ? 'rgba(5, 150, 105, 0.14)' : 'rgba(250, 204, 21, 0.15)')
+          : (isLight ? 'rgba(255, 255, 255, 0.62)' : 'rgba(255, 255, 255, 0.05)');
+        ctx.fill();
+
+        if (isActive) {
+          ctx.lineWidth = Math.max(2.5, minDim * 0.0042);
+          ctx.strokeStyle = isLight ? '#059669' : '#facc15';
+          if (!isLight) {
+            ctx.shadowColor = 'rgba(250, 204, 21, 0.48)';
+            ctx.shadowBlur = 14;
+          }
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        }
+
+        const iconR = rowH * 0.31;
+        const iconCx = rightX + iconR + rowH * 0.22;
+        const iconCy = ry + rowH / 2;
+        drawVectorBadgeIcon(ctx, idx + 1, iconCx, iconCy, iconR, badgeColors[idx % badgeColors.length]);
+
+        const textX = iconCx + iconR + minDim * 0.025;
+        const textMaxW = rightX + rightW - textX - 10;
+        const tFs = Math.round(minDim * 0.032);
+        const dFs = Math.round(minDim * 0.022);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.font = `800 ${tFs}px "PingFang SC","Microsoft YaHei",sans-serif`;
+        ctx.fillStyle = isActive ? (isLight ? '#047857' : '#fef08a') : (isLight ? '#18181b' : '#ffffff');
+
+        const hasDesc = !!(item.desc && item.desc !== item.title);
+        ctx.fillText(item.title, textX, hasDesc ? ry + rowH * 0.34 : iconCy);
+        if (hasDesc) {
+          ctx.font = `500 ${dFs}px "PingFang SC","Microsoft YaHei",sans-serif`;
+          ctx.fillStyle = isLight ? 'rgba(24,24,27,0.68)' : 'rgba(255, 255, 255, 0.76)';
+          const dLine = wrapPlainText(ctx, item.desc, textMaxW, 1)[0] || '';
+          ctx.fillText(dLine, textX, ry + rowH * 0.7);
+        }
+        ctx.restore();
+      });
+    }
+
+    /** 样片同款：章节分段进度条 */
+    _drawChapterProgressBar(ctx, chapters, globalTime, W, y, minDim, isLight) {
+      const list = chapters && chapters.length ? chapters : [{ label: '核心讲解', startSec: 0, endSec: 1 }];
+      const count = list.length;
+      const gap = Math.max(6, W * 0.012);
+      const segW = (W - gap * (count - 1)) / count;
+      const barH = Math.max(28, Math.round(minDim * 0.052));
+      const fs = Math.round(minDim * 0.024);
+
+      ctx.save();
+      list.forEach((ch, idx) => {
+        const sx = idx * (segW + gap);
+        const dur = Math.max(0.1, ch.endSec - ch.startSec);
+        const prog = Math.max(0, Math.min(1, (globalTime - ch.startSec) / dur));
+        const isCurrent = globalTime >= ch.startSec && globalTime <= ch.endSec + 0.02;
+
+        // 章节背景条
+        ctx.fillStyle = isLight ? 'rgba(24,24,27,0.08)' : 'rgba(255, 255, 255, 0.08)';
+        ctx.fillRect(sx, y, segW, barH);
+
+        // 金色进度填充
+        if (prog > 0) {
+          ctx.fillStyle = isLight ? 'rgba(5, 150, 105, 0.25)' : 'rgba(250, 204, 21, 0.26)';
+          ctx.fillRect(sx, y, segW * prog, barH);
+          // 顶部高亮细进度线
+          ctx.fillStyle = isLight ? '#059669' : '#facc15';
+          ctx.fillRect(sx, y, segW * prog, Math.max(3, barH * 0.1));
+        }
+
+        ctx.font = `${isCurrent ? 700 : 600} ${fs}px "PingFang SC","Microsoft YaHei",sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = isCurrent
+          ? (isLight ? '#047857' : '#fef08a')
+          : (isLight ? 'rgba(24,24,27,0.58)' : 'rgba(255, 255, 255, 0.65)');
+        ctx.fillText(ch.label, sx + segW / 2, y + barH / 2 + 1);
+      });
+      ctx.restore();
+    }
+
+    /** 导图模式底部清晰同步字幕 */
+    _drawInfographicSubtitle(ctx, state, rawText, sceneProgress, localTime, W, centerY, minDim, isLight, options) {
+      ctx.save();
+      const scalePct = (state.fontSizePct || 100) / 100;
+      const basePx = Math.round(minDim * 0.044 * scalePct);
+      const boldPx = Math.round(basePx * 1.08);
+      const baseFont = `700 ${basePx}px "PingFang SC","Microsoft YaHei",sans-serif`;
+      const boldFont = `800 ${boldPx}px "PingFang SC","Microsoft YaHei",sans-serif`;
+
+      const segments = parseRichSegments(rawText);
+      const lines = wrapRichText(ctx, segments, W * 0.86, baseFont, boldFont);
+      const lineH = basePx * 1.42;
+      const startY = centerY - (lines.length * lineH) / 2;
+
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+
+      lines.slice(0, 3).forEach((line, lIdx) => {
+        let lineW = 0;
+        const measured = line.map(ch => {
+          ctx.font = ch.highlight ? boldFont : baseFont;
+          const w = ctx.measureText(ch.token).width;
+          lineW += w;
+          return { ...ch, w };
+        });
+        let cx = (W - lineW) / 2;
+        const y = startY + lIdx * lineH + lineH / 2;
+
+        measured.forEach(ch => {
+          ctx.font = ch.highlight ? boldFont : baseFont;
+          if (!isLight) {
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = Math.max(2.5, basePx * 0.11);
+            ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+            ctx.strokeText(ch.token, cx, y);
+          }
+          ctx.fillStyle = ch.highlight
+            ? (isLight ? '#dc2626' : '#fde047')
+            : (isLight ? '#18181b' : '#ffffff');
+          ctx.fillText(ch.token, cx, y);
+          cx += ch.w;
+        });
+      });
+      ctx.restore();
     }
 
     _drawHeadline(ctx, state, theme, effectiveLight, W, H, minDim, t, options = {}) {
       ctx.save();
       const isPortrait = H > W;
       const topY = isPortrait ? H * 0.105 : H * 0.085;
-      // 静态预览或第0帧封面也始终清晰可见，播放时带轻柔缓入
       const enter = options.staticPreview ? 1 : (0.72 + 0.28 * easeOutCubic(Math.min(1, t / 0.45)));
       ctx.globalAlpha = enter;
       ctx.translate(0, (1 - enter) * -minDim * 0.015);
 
-      // 副标题胶囊标签
       if (state.subheadline) {
         const subSize = Math.round(minDim * 0.028);
         ctx.font = `700 ${subSize}px "PingFang SC","Microsoft YaHei",sans-serif`;
@@ -539,7 +1188,6 @@ window.MCP = window.MCP || {};
         ctx.fillText(state.subheadline, W / 2, topY + pillH / 2 + 1);
       }
 
-      // 主标题
       if (state.headline) {
         const headSize = Math.round(minDim * (isPortrait ? 0.056 : 0.05));
         ctx.font = `800 ${headSize}px "PingFang SC","Microsoft YaHei",sans-serif`;
@@ -563,7 +1211,6 @@ window.MCP = window.MCP || {};
           ctx.fillText(text, W / 2, ly);
         });
       }
-
       ctx.restore();
     }
 
@@ -573,9 +1220,9 @@ window.MCP = window.MCP || {};
       const totalW = Math.min(W * 0.55, minDim * 0.56);
       const barW = Math.max(3, totalW / (bars * 1.85));
       const gap = (totalW - bars * barW) / (bars - 1);
-      const maxH = minDim * 0.052;
+      const maxH = minDim * 0.048;
       const startX = (W - totalW) / 2;
-      const centerY = subPos === 'bottom' ? H * 0.895 : H * 0.87;
+      const centerY = subPos === 'bottom' ? H * 0.915 : H * 0.885;
 
       for (let i = 0; i < bars; i++) {
         const norm = Math.abs(i - (bars - 1) / 2) / ((bars - 1) / 2);
@@ -586,7 +1233,7 @@ window.MCP = window.MCP || {};
         ctx.fillStyle = effectiveLight
           ? `rgba(5, 150, 105, ${0.28 + wave * 0.35})`
           : theme.accent;
-        ctx.globalAlpha = effectiveLight ? 0.65 : (0.45 + wave * 0.45);
+        ctx.globalAlpha = effectiveLight ? 0.65 : (0.42 + wave * 0.42);
         roundRectPath(ctx, x, centerY - bh / 2, barW, bh, barW / 2);
         ctx.fill();
       }
@@ -609,7 +1256,6 @@ window.MCP = window.MCP || {};
       const lineH = basePx * 1.45;
       const blockH = lines.length * lineH;
 
-      // 字幕垂直锚点
       let centerY;
       if (state.subtitlePosition === 'top') {
         centerY = H * (state.showHeadline ? 0.34 : 0.22);
@@ -619,14 +1265,12 @@ window.MCP = window.MCP || {};
         centerY = H * (isPortrait ? 0.72 : 0.74);
       }
 
-      // 弹入微动效（静态预览与首帧封面保持清晰可读，不隐形）
       const anim = options.staticPreview ? 1 : (0.7 + 0.3 * easeOutCubic(Math.min(1, localTime / 0.25)));
       const yOffset = (1 - anim) * minDim * 0.02;
       ctx.globalAlpha = anim;
 
       const startY = centerY - blockH / 2 + yOffset;
 
-      // 毛玻璃背景卡片（glass-card 样式）
       if (style === 'glass-card') {
         let maxLineW = 0;
         lines.forEach(line => {
@@ -652,7 +1296,6 @@ window.MCP = window.MCP || {};
         ctx.stroke();
       }
 
-      // 统计总字数用于卡拉OK逐字高亮进度
       let totalChars = 0;
       lines.forEach(l => { totalChars += l.length; });
       const effectiveProgress = options.staticPreview && sceneProgress < 0.05 ? 0.48 : sceneProgress;
@@ -679,7 +1322,6 @@ window.MCP = window.MCP || {};
           const isSung = charCounter <= activeCharLimit;
           ctx.font = ch.highlight ? boldFont : baseFont;
 
-          // 颜色策略
           let fillColor = effectiveLight ? '#18181b' : '#ffffff';
           let strokeColor = effectiveLight ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.86)';
           let strokeW = Math.max(3, basePx * 0.14);
@@ -704,7 +1346,6 @@ window.MCP = window.MCP || {};
             fillColor = ch.highlight ? theme.highlight : (effectiveLight ? '#18181b' : '#f8fafc');
             strokeW = effectiveLight ? 0 : Math.max(2, basePx * 0.08);
           } else {
-            // classic-outline
             fillColor = ch.highlight ? theme.highlight : (effectiveLight ? '#18181b' : '#ffffff');
             strokeW = effectiveLight ? 0 : Math.max(3.5, basePx * 0.16);
           }
@@ -731,7 +1372,6 @@ window.MCP = window.MCP || {};
       ctx.restore();
     }
 
-    /** 预览专用：抖音/微信视频号安全区参考线 */
     _drawSafeGuide(ctx, W, H, minDim) {
       ctx.save();
       ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
@@ -749,7 +1389,6 @@ window.MCP = window.MCP || {};
       ctx.font = `600 ${fs}px "PingFang SC",sans-serif`;
       ctx.fillText('安全显示区（避免被点赞/底部文案遮挡）', padX + 8, topSafe + fs + 4);
 
-      // 模拟右侧点赞互动按钮区（竖屏时）
       if (H > W) {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
         const rx = W - W * 0.095;
@@ -762,7 +1401,6 @@ window.MCP = window.MCP || {};
       ctx.restore();
     }
 
-    /** 选择浏览器最佳原生视频编码 MIME 类型（优先 MP4，兼容 WebM） */
     pickBestMimeType() {
       const candidates = [
         { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
@@ -779,9 +1417,6 @@ window.MCP = window.MCP || {};
       return { mime: '', ext: 'webm' };
     }
 
-    /**
-     * 一键真实视频导出（支持离屏高清 Canvas + Web Audio 混音 + 云端配音/自录配音/可选系统语音采集）
-     */
     async exportVideo(state, audioEngine, options = {}) {
       const { onProgress, signal, browserAudioMode = 'bgm-only' } = options;
 
@@ -795,7 +1430,6 @@ window.MCP = window.MCP || {};
         if (onProgress) onProgress(Math.round(pct), msg);
       };
 
-      // 1. 准备音频素材（云端 TTS 按分镜合成并自动校准镜头时长）
       const sceneVoiceBuffers = [];
       let hasVoiceAudio = false;
 
@@ -808,7 +1442,6 @@ window.MCP = window.MCP || {};
           sceneVoiceBuffers.push(buf);
           if (buf && buf.duration) {
             hasVoiceAudio = true;
-            // 音画精准对齐：镜头时长不短于配音时长 + 0.35s 停顿
             scenes[i].duration = Math.max(scenes[i].duration, Math.round((buf.duration + 0.35) * 10) / 10);
           }
         }
@@ -816,7 +1449,6 @@ window.MCP = window.MCP || {};
         hasVoiceAudio = true;
       }
 
-      // 计算最终总时长
       let totalDuration = 0;
       const sceneStarts = [];
       scenes.forEach(s => {
@@ -824,7 +1456,6 @@ window.MCP = window.MCP || {};
         totalDuration += Math.max(0.5, Number(s.duration) || 3);
       });
 
-      // 2. 若用户选择了「捕获当前标签页系统配音」
       let tabCaptureStream = null;
       if (state.ttsMode === 'browser' && browserAudioMode === 'capture-tab') {
         if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
@@ -835,13 +1466,9 @@ window.MCP = window.MCP || {};
               audio: true,
               preferCurrentTab: true
             });
-            // 我们只需要其中的音频轨，立即释放多余视频捕获轨
             tabCaptureStream.getVideoTracks().forEach(t => t.stop());
-            if (tabCaptureStream.getAudioTracks().length > 0) {
-              hasVoiceAudio = true;
-            }
+            if (tabCaptureStream.getAudioTracks().length > 0) hasVoiceAudio = true;
           } catch (err) {
-            console.warn('Tab audio capture cancelled, falling back to BGM only:', err);
             tabCaptureStream = null;
           }
         }
@@ -852,7 +1479,6 @@ window.MCP = window.MCP || {};
         throw new Error('ABORTED');
       }
 
-      // 3. 创建高清离屏画布与混音上下文
       report(20, `正在初始化 ${W}×${H} ${fps}fps 渲染管线...`);
       const exportCanvas = document.createElement('canvas');
       exportCanvas.width = W;
@@ -860,12 +1486,9 @@ window.MCP = window.MCP || {};
 
       const AC = window.AudioContext || window.webkitAudioContext;
       const exportAudioCtx = new AC();
-      if (exportAudioCtx.state === 'suspended') {
-        await exportAudioCtx.resume();
-      }
+      if (exportAudioCtx.state === 'suspended') await exportAudioCtx.resume();
       const destNode = exportAudioCtx.createMediaStreamDestination();
 
-      // 加入微弱静音载波，确保即使无 BGM/人声时音轨流也保持活跃不中断
       const silentOsc = exportAudioCtx.createOscillator();
       const silentGain = exportAudioCtx.createGain();
       silentGain.gain.value = 0.00001;
@@ -875,7 +1498,6 @@ window.MCP = window.MCP || {};
 
       const startAudioTime = exportAudioCtx.currentTime + 0.08;
 
-      // 调度 BGM
       const bgmHandle = audioEngine.scheduleBGM(
         exportAudioCtx,
         destNode,
@@ -887,7 +1509,6 @@ window.MCP = window.MCP || {};
         hasVoiceAudio
       );
 
-      // 调度云端 TTS 分镜音频
       const voiceNodes = [];
       if (state.ttsMode === 'cloud') {
         sceneVoiceBuffers.forEach((buf, idx) => {
@@ -915,7 +1536,6 @@ window.MCP = window.MCP || {};
         tabSource.connect(destNode);
       }
 
-      // 若有视频类型素材，确保重置到起点并尝试静音播放
       const mediaVideos = [];
       scenes.forEach(sc => {
         if (sc.media && sc.media.type === 'video' && sc.media.el) {
@@ -926,7 +1546,6 @@ window.MCP = window.MCP || {};
         }
       });
 
-      // 4. 合并音视频轨并启动 MediaRecorder
       const canvasStream = exportCanvas.captureStream(fps);
       const combinedStream = new MediaStream([
         ...canvasStream.getVideoTracks(),
@@ -947,7 +1566,11 @@ window.MCP = window.MCP || {};
         if (e.data && e.data.size > 0) chunks.push(e.data);
       };
 
-      const renderState = { ...state, scenes };
+      const renderState = {
+        ...state,
+        scenes,
+        infographicDeck: state.infographicDeck || ns.TEMPLATES.buildInfographicDeck(scenes)
+      };
       const profile = ns.TEMPLATES.VOICE_PROFILES.find(v => v.id === state.voiceId) || ns.TEMPLATES.VOICE_PROFILES[0];
 
       return new Promise((resolve, reject) => {
@@ -962,9 +1585,7 @@ window.MCP = window.MCP || {};
           try { silentOsc.stop(); } catch (e) { /* ignore */ }
           audioEngine.stopBrowserSpeech();
           mediaVideos.forEach(v => { try { v.pause(); } catch (e) { /* ignore */ } });
-          if (tabCaptureStream) {
-            tabCaptureStream.getTracks().forEach(t => t.stop());
-          }
+          if (tabCaptureStream) tabCaptureStream.getTracks().forEach(t => t.stop());
           combinedStream.getTracks().forEach(t => t.stop());
           exportAudioCtx.close().catch(() => {});
         };
@@ -1008,7 +1629,6 @@ window.MCP = window.MCP || {};
           });
         };
 
-        // 绘制首帧后启动录制
         this.renderFrame(exportCanvas, renderState, 0, { showSafeGuide: false });
         recorder.start(200);
         const wallStart = performance.now();
@@ -1017,7 +1637,6 @@ window.MCP = window.MCP || {};
           if (finished) return;
           const elapsed = (performance.now() - wallStart) / 1000;
 
-          // 如果处于捕获标签页系统人声模式，逐镜同步触发浏览器语音朗读
           if (tabCaptureStream && state.ttsMode === 'browser') {
             const loc = this.locateScene(scenes, elapsed);
             if (loc.index !== lastSpokenIdx && elapsed < totalDuration) {
@@ -1050,7 +1669,6 @@ window.MCP = window.MCP || {};
       });
     }
 
-    /** 导出标准 UTF-8 SRT 字幕文本 */
     generateSRT(scenes) {
       const fmt = sec => {
         const ms = Math.round((sec % 1) * 1000);
