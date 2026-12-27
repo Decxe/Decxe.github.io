@@ -1,14 +1,16 @@
 /* ==========================================================================
-   秒成片 · 主控应用逻辑（动态导图 + AI 分镜生图 + 音色配乐 + 实时预览与导出）
+   秒成片 · 主控应用逻辑
+   集成：账号登录注册门禁、按账号隔离的多项目草稿箱、撤销/重做、高清封面导出、
+   动态导图 + AI 分镜生图 + 免费中文神经配音 MP4 导出
    ========================================================================== */
 
 (function (ns) {
   'use strict';
 
-  const STORAGE_KEY = 'mcp_studio_draft_v2';
   const API_STORAGE_KEY = 'mcp_studio_api_v2';
 
   const TPL = ns.TEMPLATES;
+  const auth = new ns.AuthManager();
   const audioEngine = new ns.AudioEngine();
   const aiImageEngine = new ns.AIImageEngine();
   const renderer = new ns.VideoRenderer();
@@ -34,23 +36,23 @@
     };
   }
 
-  function createDefaultState() {
+  function createDefaultState(projectName, watermarkNick) {
     const t = TPL.SCRIPT_TEMPLATES['infographic-demo'];
     const scenes = TPL.smartSplitScript(t.script, 1.05);
     return {
+      projectId: 'proj_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      projectName: projectName || '新建讲解短片',
       activeTemplate: 'infographic-demo',
-      renderMode: t.renderMode || 'infographic', // 'infographic' | 'ai-image' | 'theme'
+      renderMode: t.renderMode || 'infographic',
       fullScript: t.script,
       scenes,
       infographicOverrides: [],
       infographicDeck: TPL.buildInfographicDeck(scenes),
       activeSceneIdx: 0,
 
-      // AI 生图设置
       imageStyleId: 'cinematic',
       consistencyAnchor: t.consistencyAnchor || '',
 
-      // 音频与音色
       ttsMode: 'browser',
       voiceId: t.voiceId,
       sysVoiceOverride: 'auto',
@@ -61,7 +63,6 @@
       bgmVolume: 35,
       bgmDucking: true,
 
-      // 画幅与视觉
       ratio: t.ratio,
       quality: 720,
       fps: 30,
@@ -73,48 +74,29 @@
       subtitlePosition: 'bottom',
       fontSizePct: 100,
 
-      // 标题、声波与水印
       showHeadline: true,
       headline: t.headline,
       subheadline: t.subheadline,
       showWaveform: true,
       showWatermark: true,
-      watermarkText: '@秒成片工坊',
+      watermarkText: watermarkNick ? `@${watermarkNick}` : '@秒成片',
       showSafeGuide: false,
 
       apiConfig: loadApiConfig()
     };
   }
 
-  function loadSavedDraft() {
-    const def = createDefaultState();
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return def;
-      const saved = JSON.parse(raw);
-      if (!saved || !Array.isArray(saved.scenes) || !saved.scenes.length) return def;
-      const scenes = saved.scenes.map(s => ({ ...s, media: null }));
-      const overrides = Array.isArray(saved.infographicOverrides) ? saved.infographicOverrides : [];
-      return {
-        ...def,
-        ...saved,
-        scenes,
-        infographicOverrides: overrides,
-        infographicDeck: TPL.buildInfographicDeck(scenes, overrides),
-        apiConfig: loadApiConfig()
-      };
-    } catch (e) {
-      return def;
-    }
-  }
+  let state = createDefaultState();
 
-  let state = loadSavedDraft();
+  // 撤销 / 重做历史栈
+  const historyUndo = [];
+  const historyRedo = [];
+  let isApplyingHistory = false;
 
-  // 实时播放与异步任务状态
+  // 播放与异步任务状态
+  let studioInitialized = false;
   let isPlaying = false;
   let currentTime = 0;
-  let playStartWall = 0;
-  let playStartOffset = 0;
   let rafHandle = null;
   let lastPreviewSpokenIdx = -1;
   let liveBgmHandle = null;
@@ -132,7 +114,7 @@
   const stageViewport = $('stage-viewport');
 
   /* ========================================================================
-     通用辅助
+     通用工具
      ======================================================================== */
   function showToast(msg, type = 'info') {
     const box = $('toast-container');
@@ -145,7 +127,7 @@
       el.style.transform = 'translateY(-6px)';
       el.style.transition = 'all 0.2s ease';
       setTimeout(() => el.remove(), 220);
-    }, 3200);
+    }, 3000);
   }
 
   function escapeHtml(str) {
@@ -172,31 +154,378 @@
     return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
   }
 
+  function formatRelativeDate(ts) {
+    if (!ts) return '刚刚';
+    const d = new Date(ts);
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  /* ========================================================================
+     撤销 / 重做历史管理
+     ======================================================================== */
+  function snapshotState() {
+    return JSON.stringify({
+      projectId: state.projectId,
+      projectName: state.projectName,
+      activeTemplate: state.activeTemplate,
+      renderMode: state.renderMode,
+      fullScript: state.fullScript,
+      scenes: state.scenes.map(s => ({ id: s.id, text: s.text, duration: s.duration, imagePrompt: s.imagePrompt || '' })),
+      infographicOverrides: state.infographicOverrides,
+      imageStyleId: state.imageStyleId,
+      consistencyAnchor: state.consistencyAnchor,
+      voiceId: state.voiceId,
+      voiceRate: state.voiceRate,
+      voicePitch: state.voicePitch,
+      bgmId: state.bgmId,
+      ratio: state.ratio,
+      quality: state.quality,
+      fps: state.fps,
+      themeId: state.themeId,
+      transition: state.transition,
+      subtitleStyle: state.subtitleStyle,
+      subtitlePosition: state.subtitlePosition,
+      fontSizePct: state.fontSizePct,
+      headline: state.headline,
+      subheadline: state.subheadline,
+      watermarkText: state.watermarkText
+    });
+  }
+
+  function pushHistory() {
+    if (isApplyingHistory) return;
+    const snap = snapshotState();
+    if (historyUndo.length && historyUndo[historyUndo.length - 1] === snap) return;
+    historyUndo.push(snap);
+    if (historyUndo.length > 30) historyUndo.shift();
+    historyRedo.length = 0;
+    updateUndoRedoButtons();
+  }
+
+  function restoreSnapshot(snapJson) {
+    isApplyingHistory = true;
+    try {
+      const parsed = JSON.parse(snapJson);
+      const oldMedias = new Map(state.scenes.map(s => [s.id, s.media]));
+      state = {
+        ...state,
+        ...parsed,
+        scenes: parsed.scenes.map(s => ({ ...s, media: oldMedias.get(s.id) || null })),
+        infographicDeck: TPL.buildInfographicDeck(parsed.scenes, parsed.infographicOverrides || [])
+      };
+      syncFormFromState();
+      scheduleSaveProject();
+    } finally {
+      isApplyingHistory = false;
+      updateUndoRedoButtons();
+    }
+  }
+
+  function performUndo() {
+    if (historyUndo.length <= 1) return;
+    const current = historyUndo.pop();
+    historyRedo.push(current);
+    restoreSnapshot(historyUndo[historyUndo.length - 1]);
+    showToast('已撤销上一步操作');
+  }
+
+  function performRedo() {
+    if (!historyRedo.length) return;
+    const next = historyRedo.pop();
+    historyUndo.push(next);
+    restoreSnapshot(next);
+    showToast('已重做操作');
+  }
+
+  function updateUndoRedoButtons() {
+    const u = $('btn-undo');
+    const r = $('btn-redo');
+    if (u) u.disabled = historyUndo.length <= 1;
+    if (r) r.disabled = historyRedo.length === 0;
+  }
+
+  /* ========================================================================
+     按账号持久化当前项目 & 项目管理弹窗
+     ======================================================================== */
+  let saveTimer = null;
+  function scheduleSaveProject() {
+    if (!auth.getUser()) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const serializable = {
+        id: state.projectId,
+        name: state.projectName || (state.headline || '未命名项目').slice(0, 18),
+        data: {
+          ...state,
+          apiConfig: undefined,
+          infographicDeck: undefined,
+          scenes: state.scenes.map(s => ({
+            id: s.id,
+            text: s.text,
+            duration: s.duration,
+            imagePrompt: s.imagePrompt || ''
+          }))
+        }
+      };
+      auth.saveProject(serializable);
+    }, 350);
+  }
+
+  function loadAccountProject(projectRecord) {
+    const user = auth.getUser();
+    const def = createDefaultState(projectRecord && projectRecord.name, user && user.nickname);
+    if (!projectRecord || !projectRecord.data) {
+      state = def;
+    } else {
+      const saved = projectRecord.data;
+      const scenes = (Array.isArray(saved.scenes) && saved.scenes.length)
+        ? saved.scenes.map(s => ({ ...s, media: null }))
+        : def.scenes;
+      const overrides = Array.isArray(saved.infographicOverrides) ? saved.infographicOverrides : [];
+      state = {
+        ...def,
+        ...saved,
+        projectId: projectRecord.id,
+        projectName: projectRecord.name || saved.projectName || def.projectName,
+        scenes,
+        infographicOverrides: overrides,
+        infographicDeck: TPL.buildInfographicDeck(scenes, overrides),
+        apiConfig: loadApiConfig()
+      };
+    }
+    currentTime = 0;
+    historyUndo.length = 0;
+    historyRedo.length = 0;
+    auth.setActiveProjectId(state.projectId);
+    syncFormFromState();
+    pushHistory();
+  }
+
+  function openProjectsModal() {
+    renderProjectList();
+    $('projects-modal').classList.remove('hidden');
+  }
+
+  function renderProjectList() {
+    const wrap = $('project-list');
+    wrap.innerHTML = '';
+    const list = auth.listProjects();
+    if (!list.length) {
+      wrap.innerHTML = '<p class="hint-block text-center">暂无已保存项目，当前作品会自动保存。</p>';
+      return;
+    }
+    list.forEach(p => {
+      const item = document.createElement('div');
+      item.className = 'project-item' + (p.id === state.projectId ? ' active' : '');
+      const scCount = (p.data && Array.isArray(p.data.scenes)) ? p.data.scenes.length : 0;
+      const ratio = (p.data && p.data.ratio) || '9:16';
+      item.innerHTML = `
+        <div>
+          <div class="project-item-title">${escapeHtml(p.name || '未命名项目')}</div>
+          <div class="project-item-meta">${ratio} · ${scCount} 镜 · 更新于 ${formatRelativeDate(p.updatedAt)}</div>
+        </div>
+        <div class="project-item-actions">
+          <button class="mini-icon-btn" data-rename-proj="${p.id}" type="button" title="重命名项目">✎</button>
+          <button class="mini-icon-btn danger" data-del-proj="${p.id}" type="button" title="删除项目">✕</button>
+        </div>
+      `;
+
+      item.addEventListener('click', e => {
+        if (e.target.closest('[data-del-proj]') || e.target.closest('[data-rename-proj]')) return;
+        stopPlayback();
+        loadAccountProject(p);
+        $('projects-modal').classList.add('hidden');
+        showToast(`已切换至项目「${p.name}」`, 'success');
+      });
+
+      item.querySelector('[data-rename-proj]').addEventListener('click', e => {
+        e.stopPropagation();
+        const nextName = window.prompt('请输入新的项目名称', p.name || '');
+        if (nextName === null) return;
+        const trimmed = nextName.trim();
+        if (!trimmed) return;
+        auth.saveProject({ ...p, name: trimmed, data: p.data ? { ...p.data, projectName: trimmed } : p.data });
+        if (p.id === state.projectId) {
+          state.projectName = trimmed;
+          updateScriptMetrics();
+        }
+        renderProjectList();
+        showToast(`已重命名为「${trimmed}」`, 'success');
+      });
+
+      item.querySelector('[data-del-proj]').addEventListener('click', e => {
+        e.stopPropagation();
+        const remaining = auth.deleteProject(p.id);
+        if (p.id === state.projectId) {
+          if (remaining.length) {
+            loadAccountProject(remaining[0]);
+          } else {
+            const user = auth.getUser();
+            state = createDefaultState('我的首个短片', user && user.nickname);
+            syncFormFromState();
+            scheduleSaveProject();
+          }
+        }
+        renderProjectList();
+        showToast('项目已删除');
+      });
+
+      wrap.appendChild(item);
+    });
+  }
+
+  function createNewProject(nameInput) {
+    stopPlayback();
+    const user = auth.getUser();
+    const name = String(nameInput || '').trim() || `新项目 ${auth.listProjects().length + 1}`;
+    state = createDefaultState(name, user && user.nickname);
+    currentTime = 0;
+    historyUndo.length = 0;
+    historyRedo.length = 0;
+    auth.setActiveProjectId(state.projectId);
+    syncFormFromState();
+    pushHistory();
+    scheduleSaveProject();
+    $('projects-modal').classList.add('hidden');
+    showToast(`已创建并切换到「${name}」`, 'success');
+  }
+
+  /* ========================================================================
+     登录 / 注册门禁控制
+     ======================================================================== */
+  function showAuthError(elId, msg) {
+    const el = $(elId);
+    if (!msg) {
+      el.classList.add('hidden');
+      el.textContent = '';
+    } else {
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+  }
+
+  function switchAuthMode(mode) {
+    const isReg = mode === 'register';
+    $('auth-login-view').classList.toggle('hidden', isReg);
+    $('auth-register-view').classList.toggle('hidden', !isReg);
+    showAuthError('login-error', '');
+    showAuthError('register-error', '');
+    if (isReg) {
+      $('reg-account').focus();
+    } else {
+      $('login-account').focus();
+    }
+  }
+
+  function enterStudioForUser(user) {
+    $('auth-screen').classList.add('hidden');
+    $('studio-shell').classList.remove('hidden');
+
+    const nick = user.nickname || '创作者';
+    $('user-avatar-char').textContent = nick.slice(0, 1).toUpperCase();
+    $('user-chip-name').textContent = nick;
+    $('user-menu-nick').textContent = nick;
+    $('user-menu-acc').textContent = user.account;
+
+    if (!studioInitialized) {
+      studioInitialized = true;
+      bindStudioEvents();
+    }
+
+    const savedList = auth.listProjects();
+    if (savedList.length > 0) {
+      const lastId = auth.getActiveProjectId();
+      const target = (lastId && savedList.find(p => p.id === lastId)) || savedList[0];
+      loadAccountProject(target);
+    } else {
+      state = createDefaultState('我的首个短片', nick);
+      historyUndo.length = 0;
+      historyRedo.length = 0;
+      auth.setActiveProjectId(state.projectId);
+      syncFormFromState();
+      pushHistory();
+      scheduleSaveProject();
+    }
+
+    requestAnimationFrame(() => updateCanvasResolutionAndLayout());
+  }
+
+  function updateFirstVisitHint() {
+    const tip = $('auth-first-tip');
+    if (tip) {
+      tip.classList.toggle('hidden', auth.getUserCount() > 0);
+    }
+  }
+
+  function handleLogout() {
+    stopPlayback();
+    audioEngine.stopPreviewBGM();
+    auth.logout();
+    $('user-dropdown').classList.add('hidden');
+    $('studio-shell').classList.add('hidden');
+    $('auth-screen').classList.remove('hidden');
+    $('login-password').value = '';
+    updateFirstVisitHint();
+    switchAuthMode('login');
+    showToast('已安全退出登录');
+  }
+
+  function bindAuthEvents() {
+    $('btn-goto-register').addEventListener('click', () => switchAuthMode('register'));
+    $('btn-goto-login').addEventListener('click', () => switchAuthMode('login'));
+
+    document.querySelectorAll('[data-toggle-pwd]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const inp = $(btn.dataset.togglePwd);
+        if (!inp) return;
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+      });
+    });
+
+    $('form-login').addEventListener('submit', async e => {
+      e.preventDefault();
+      showAuthError('login-error', '');
+      try {
+        const user = await auth.login({
+          account: $('login-account').value,
+          password: $('login-password').value,
+          remember: $('login-remember').checked
+        });
+        enterStudioForUser(user);
+        showToast(`欢迎回来，${user.nickname}`, 'success');
+      } catch (err) {
+        showAuthError('login-error', err.message || '登录失败');
+      }
+    });
+
+    $('form-register').addEventListener('submit', async e => {
+      e.preventDefault();
+      showAuthError('register-error', '');
+      try {
+        const user = await auth.register({
+          account: $('reg-account').value,
+          nickname: $('reg-nickname').value,
+          password: $('reg-password').value,
+          confirmPassword: $('reg-confirm').value
+        });
+        enterStudioForUser(user);
+        showToast(`注册成功，欢迎加入秒成片，${user.nickname}！`, 'success');
+      } catch (err) {
+        showAuthError('register-error', err.message || '注册失败');
+      }
+    });
+  }
+
+  /* ========================================================================
+     画布尺寸自适应与静态帧刷新
+     ======================================================================== */
   function rebuildInfographicDeck(resetOverrides = false) {
     if (resetOverrides) state.infographicOverrides = [];
     state.infographicDeck = TPL.buildInfographicDeck(state.scenes, state.infographicOverrides);
     renderDeckSlideList();
   }
 
-  let saveTimer = null;
-  function scheduleSaveDraft() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      try {
-        const toSave = {
-          ...state,
-          apiConfig: undefined,
-          infographicDeck: undefined,
-          scenes: state.scenes.map(s => ({ id: s.id, text: s.text, duration: s.duration, imagePrompt: s.imagePrompt || '' }))
-        };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
-      } catch (e) { /* ignore */ }
-    }, 400);
-  }
-
-  /* ========================================================================
-     画布尺寸自适应与静态帧刷新
-     ======================================================================== */
   function updateCanvasResolutionAndLayout() {
     const ratioObj = TPL.ASPECT_RATIOS.find(r => r.id === state.ratio) || TPL.ASPECT_RATIOS[0];
     const [pW, pH] = ratioObj.dims[720];
@@ -239,7 +568,7 @@
     const loc = renderer.locateScene(state.scenes, currentTime);
     $('time-current').textContent = formatTime(currentTime);
     $('time-total').textContent = formatTime(total);
-    $('stage-dur-tag').textContent = `总时长 ${total.toFixed(1)}s`;
+    $('stage-dur-tag').textContent = `${total.toFixed(1)}s`;
     $('active-scene-indicator').textContent = `镜 ${loc.index + 1} / ${Math.max(1, state.scenes.length)}`;
 
     const pct = total > 0 ? (currentTime / total) * 100 : 0;
@@ -253,16 +582,12 @@
   }
 
   function highlightActiveSceneUI(idx) {
-    document.querySelectorAll('.tl-block').forEach((el, i) => {
-      el.classList.toggle('active', i === idx);
-    });
-    document.querySelectorAll('.scene-card').forEach((el, i) => {
-      el.classList.toggle('active', i === idx);
-    });
+    document.querySelectorAll('.tl-block').forEach((el, i) => el.classList.toggle('active', i === idx));
+    document.querySelectorAll('.scene-card').forEach((el, i) => el.classList.toggle('active', i === idx));
   }
 
   /* ========================================================================
-     实时播放控制
+     实时播放控制（含防切镜吞字智能同步）
      ======================================================================== */
   function startPlayback() {
     if (!state.scenes.length) {
@@ -276,8 +601,6 @@
     $('btn-preview-bgm').textContent = '试听配乐';
 
     isPlaying = true;
-    playStartWall = performance.now();
-    playStartOffset = currentTime;
     lastPreviewSpokenIdx = -1;
 
     $('ico-play').classList.add('hidden');
@@ -292,7 +615,7 @@
         ctx.destination,
         state.bgmId,
         ctx.currentTime + 0.03,
-        remain,
+        remain + 4,
         state.bgmVolume / 100,
         state.bgmDucking,
         true
@@ -331,13 +654,11 @@
       const tot = getTotalDuration();
       const curLoc = renderer.locateScene(state.scenes, currentTime);
 
-      // 首次进入该分镜时触发朗读
       if (curLoc.index !== lastPreviewSpokenIdx) {
         lastPreviewSpokenIdx = curLoc.index;
         triggerScenePreviewVoice(state.scenes[curLoc.index], false);
       }
 
-      // 计算当前分镜的结束时间点
       let sceneEnd = 0;
       for (let i = 0; i <= curLoc.index; i++) {
         sceneEnd += Math.max(0.5, Number(state.scenes[i].duration) || 3);
@@ -345,7 +666,6 @@
 
       let nextTime = currentTime + dt;
 
-      // 防切镜吞字核心机制：如果浏览器语音仍在念本镜的最后几个字，平滑停留在本镜末尾直到念完 + 0.24s 换气留白
       if (
         state.ttsMode === 'browser' &&
         state.voiceVolume > 0 &&
@@ -447,7 +767,7 @@
   }
 
   /* ========================================================================
-     UI 列表与动态导图/AI生图面板渲染
+     UI 渲染函数
      ======================================================================== */
   function updateRenderModeUI() {
     const mode = state.renderMode || 'infographic';
@@ -456,16 +776,16 @@
     });
 
     const labels = {
-      infographic: { badge: '样片同款 · 动态导图', tag: '动态导图' },
-      'ai-image': { badge: '每句自动 AI 生图', tag: 'AI 分镜生图' },
-      theme: { badge: '潮流动态背景 / 本地素材', tag: '潮流背景' }
+      infographic: { badge: '动态导图', tag: '动态导图' },
+      'ai-image': { badge: 'AI 分镜配图', tag: 'AI 配图' },
+      theme: { badge: '背景与素材', tag: '主题背景' }
     };
     const info = labels[mode] || labels.infographic;
     $('mode-active-badge').textContent = info.badge;
     $('stage-mode-tag').textContent = info.tag;
 
     $('infographic-deck-panel').classList.toggle('hidden', mode !== 'infographic');
-    $('ai-image-panel').classList.toggle('hidden', mode === 'infographic');
+    $('ai-image-panel').classList.toggle('hidden', mode !== 'ai-image');
   }
 
   function renderDeckSlideList() {
@@ -477,7 +797,6 @@
     deck.slides.forEach((sl, sIdx) => {
       const row = document.createElement('div');
       row.className = 'deck-slide-row';
-
       const optsHtml = TPL.INFOGRAPHIC_LAYOUTS.map(
         l => `<option value="${l.id}" ${sl.layout === l.id ? 'selected' : ''}>${l.name}</option>`
       ).join('');
@@ -489,9 +808,7 @@
       `;
 
       row.querySelector('.deck-slide-badge').addEventListener('click', () => {
-        if (sl.sceneIndices && sl.sceneIndices.length) {
-          jumpToScene(sl.sceneIndices[0]);
-        }
+        if (sl.sceneIndices && sl.sceneIndices.length) jumpToScene(sl.sceneIndices[0]);
       });
 
       const headingInput = row.querySelector('.deck-slide-heading');
@@ -502,7 +819,7 @@
         };
         sl.heading = headingInput.value.trim() || `核心要点 ${sIdx + 1}`;
         drawCurrentFrame();
-        scheduleSaveDraft();
+        scheduleSaveProject();
       });
 
       const sel = row.querySelector('.deck-slide-select');
@@ -514,7 +831,8 @@
         sl.layout = sel.value;
         if (sl.sceneIndices && sl.sceneIndices.length) jumpToScene(sl.sceneIndices[0]);
         drawCurrentFrame();
-        scheduleSaveDraft();
+        pushHistory();
+        scheduleSaveProject();
       });
 
       wrap.appendChild(row);
@@ -533,13 +851,12 @@
       btn.addEventListener('click', () => {
         state.imageStyleId = st.id;
         renderImageStyleGrid();
-        scheduleSaveDraft();
+        scheduleSaveProject();
       });
       grid.appendChild(btn);
     });
   }
 
-  /** 为单个分镜调用 AI 生图 */
   async function generateSingleSceneAIImage(idx, triggerBtn) {
     const sc = state.scenes[idx];
     if (!sc) return;
@@ -565,7 +882,7 @@
       }
       renderSceneList();
       jumpToScene(idx);
-      showToast(`镜 ${idx + 1} AI 画面生成成功！`, 'success');
+      showToast(`镜 ${idx + 1} 配图已生成`, 'success');
     } catch (err) {
       showToast(`镜 ${idx + 1} 生图失败：${err.message}`, 'error');
     } finally {
@@ -576,11 +893,10 @@
     }
   }
 
-  /** 一键为全部分镜批量 AI 生图 */
   async function generateAllSceneAIImages() {
     if (isBatchGeneratingImages) {
       batchGenCancelFlag = true;
-      showToast('正在停止批量生图...');
+      showToast('正在停止批量配图...');
       return;
     }
     if (!state.scenes.length) {
@@ -592,14 +908,14 @@
     const providerMeta = ns.IMAGE_PROVIDERS[provider];
     const hasKey = !!(state.apiConfig && (state.apiConfig.imgKey || state.apiConfig.ttsKey));
     if (providerMeta && providerMeta.needsKey && !hasKey) {
-      showToast(`当前生图服务（${providerMeta.name}）需要 API Key，请先在「AI 引擎」填写或切换免 Key 模式`, 'error');
+      showToast(`当前生图引擎需要 API Key，请先在「接口配置」中填写`, 'error');
       openApiModal();
       return;
     }
 
     isBatchGeneratingImages = true;
     batchGenCancelFlag = false;
-    $('btn-ai-gen-all-text').textContent = '停止批量生图';
+    $('btn-ai-gen-all-text').textContent = '停止批量配图';
     $('ai-gen-progress-bar').classList.remove('hidden');
     $('ai-gen-progress-fill').style.width = '4%';
 
@@ -614,8 +930,8 @@
 
     for (let i = 0; i < state.scenes.length; i++) {
       if (batchGenCancelFlag) break;
-      const pct = Math.round(((i) / state.scenes.length) * 100);
-      $('ai-gen-progress-text').textContent = `正在为第 ${i + 1} / ${state.scenes.length} 镜绘制 AI 画面...`;
+      const pct = Math.round((i / state.scenes.length) * 100);
+      $('ai-gen-progress-text').textContent = `正在为第 ${i + 1} / ${state.scenes.length} 镜生成配图...`;
       $('ai-gen-progress-fill').style.width = Math.max(8, pct) + '%';
 
       try {
@@ -632,9 +948,8 @@
         okCount++;
         renderSceneList();
         jumpToScene(i);
-        // 公益免费接口自动间隔 3.5 秒，避免触发单 IP 并发限流
         if (provider === 'pollinations' && i < state.scenes.length - 1 && !batchGenCancelFlag) {
-          $('ai-gen-progress-text').textContent = `已完成第 ${i + 1} 镜，冷却 3 秒防限流后继续第 ${i + 2} 镜...`;
+          $('ai-gen-progress-text').textContent = `已完成第 ${i + 1} 镜，冷却 3 秒防限流后继续...`;
           await new Promise(r => setTimeout(r, 3500));
         }
       } catch (err) {
@@ -645,12 +960,12 @@
 
     $('ai-gen-progress-fill').style.width = '100%';
     isBatchGeneratingImages = false;
-    $('btn-ai-gen-all-text').textContent = '一键为全部分镜 AI 生图';
+    $('btn-ai-gen-all-text').textContent = '一键生成全部分镜配图';
     setTimeout(() => $('ai-gen-progress-bar').classList.add('hidden'), 1200);
 
     if (okCount > 0) {
       jumpToScene(0);
-      showToast(`AI 分镜生图完成！成功配图 ${okCount} / ${state.scenes.length} 镜`, 'success');
+      showToast(`配图完成：已生成 ${okCount} / ${state.scenes.length} 镜`, 'success');
     }
   }
 
@@ -660,6 +975,7 @@
     $('script-char-count').textContent = `${pure.length} 字`;
     $('script-est-duration').textContent = `预计 ${total.toFixed(1)} 秒`;
     $('scene-count-pill').textContent = `${state.scenes.length} 镜`;
+    $('current-project-name').textContent = state.projectName || '未命名项目';
   }
 
   function renderTimelineBlocks() {
@@ -694,31 +1010,31 @@
         ? `<img class="scene-thumb" src="${sc.media.thumbUrl || sc.media.url}" alt="" />
            <span class="scene-media-name">${escapeHtml(sc.media.name)}</span>
            <button class="mini-icon-btn danger" data-action="clear-media" type="button" title="移除本镜素材">✕</button>`
-        : `<span>${state.renderMode === 'infographic' ? '动态导图自动排版' : '跟随全局视觉主题'}</span>`;
+        : `<span>${state.renderMode === 'infographic' ? '动态导图自动排版' : '跟随主题底板'}</span>`;
 
       card.innerHTML = `
         <div class="scene-card-head">
           <button class="scene-idx-btn" data-action="jump" type="button">镜 ${String(idx + 1).padStart(2, '0')}</button>
           <div class="scene-card-tools">
             <label class="scene-dur-wrap" title="分镜持续时长(秒)">
-              <input class="scene-dur-input" type="number" min="1" max="20" step="0.5" value="${sc.duration}" />
+              <input class="scene-dur-input" type="number" min="1" max="28" step="0.5" value="${sc.duration}" />
               <span>s</span>
             </label>
             <button class="mini-icon-btn" data-action="up" type="button" title="上移" ${idx === 0 ? 'disabled' : ''}>↑</button>
             <button class="mini-icon-btn" data-action="down" type="button" title="下移" ${idx === state.scenes.length - 1 ? 'disabled' : ''}>↓</button>
-            <button class="mini-icon-btn danger" data-action="del" type="button" title="删除分镜">✕</button>
+            <button class="mini-icon-btn danger" data-action="del" type="button" title="删除">✕</button>
           </div>
         </div>
         <textarea class="scene-text-input" rows="2">${escapeHtml(sc.text)}</textarea>
         <div class="scene-prompt-row ${state.renderMode === 'ai-image' || sc.imagePrompt ? '' : 'hidden'}">
-          <input class="scene-prompt-input" type="text" value="${escapeHtml(sc.imagePrompt || '')}" placeholder="可选画面描述（留空则自动将本镜文案译为英文精准生图）" />
+          <input class="scene-prompt-input" type="text" value="${escapeHtml(sc.imagePrompt || '')}" placeholder="可选画面描述（留空则自动按本镜文案译为英文生图）" />
         </div>
         <div class="scene-media-bar">
           <div class="scene-media-tag">${mediaHtml}</div>
           <div class="scene-media-btns">
-            <button class="btn btn-secondary btn-xs" data-action="ai-img" type="button" title="按本镜文案自动调用 AI 生成画面">AI 生图</button>
+            <button class="btn btn-secondary btn-xs" data-action="ai-img" type="button">AI 配图</button>
             <label class="btn btn-ghost btn-xs upload-btn-label">
-              <span>${sc.media ? '替换' : '本地图'}</span>
+              <span>${sc.media ? '换图' : '本地图'}</span>
               <input type="file" accept="image/*,video/*" hidden />
             </label>
           </div>
@@ -734,8 +1050,9 @@
         $('input-full-script').value = state.fullScript;
         rebuildInfographicDeck();
         renderTimelineBlocks();
-        scheduleSaveDraft();
+        scheduleSaveProject();
       });
+      txtEl.addEventListener('change', () => pushHistory());
       txtEl.addEventListener('focus', () => {
         if (!isPlaying) jumpToScene(idx);
       });
@@ -744,18 +1061,19 @@
       if (promptInput) {
         promptInput.addEventListener('input', () => {
           sc.imagePrompt = promptInput.value;
-          scheduleSaveDraft();
+          scheduleSaveProject();
         });
       }
 
       const durEl = card.querySelector('.scene-dur-input');
       durEl.addEventListener('change', () => {
-        const v = Math.max(1, Math.min(20, parseFloat(durEl.value) || 3));
+        const v = Math.max(1, Math.min(28, parseFloat(durEl.value) || 3));
         sc.duration = Math.round(v * 10) / 10;
         durEl.value = sc.duration;
         rebuildInfographicDeck();
         renderTimelineBlocks();
-        scheduleSaveDraft();
+        pushHistory();
+        scheduleSaveProject();
       });
 
       card.querySelector('[data-action="up"]').addEventListener('click', () => {
@@ -764,7 +1082,8 @@
         syncScriptFromScenes();
         rebuildInfographicDeck();
         renderSceneList();
-        scheduleSaveDraft();
+        pushHistory();
+        scheduleSaveProject();
       });
       card.querySelector('[data-action="down"]').addEventListener('click', () => {
         if (idx >= state.scenes.length - 1) return;
@@ -772,7 +1091,8 @@
         syncScriptFromScenes();
         rebuildInfographicDeck();
         renderSceneList();
-        scheduleSaveDraft();
+        pushHistory();
+        scheduleSaveProject();
       });
       card.querySelector('[data-action="del"]').addEventListener('click', () => {
         if (state.scenes.length <= 1) {
@@ -783,7 +1103,8 @@
         syncScriptFromScenes();
         rebuildInfographicDeck(true);
         renderSceneList();
-        scheduleSaveDraft();
+        pushHistory();
+        scheduleSaveProject();
       });
 
       const aiBtn = card.querySelector('[data-action="ai-img"]');
@@ -812,7 +1133,7 @@
           renderSceneList();
           updateClearMediaButton();
           jumpToScene(idx);
-          showToast(`已为镜 ${idx + 1} 替换画面素材`, 'success');
+          showToast(`已为镜 ${idx + 1} 替换素材`, 'success');
         } catch (err) {
           showToast('素材加载失败: ' + err.message, 'error');
         }
@@ -850,13 +1171,7 @@
           tc.width = 96;
           tc.height = 96;
           try { tc.getContext('2d').drawImage(video, 0, 0, 96, 96); } catch (e) { /* ignore */ }
-          resolve({
-            type: 'video',
-            url,
-            thumbUrl: tc.toDataURL('image/jpeg', 0.7),
-            name: file.name,
-            el: video
-          });
+          resolve({ type: 'video', url, thumbUrl: tc.toDataURL('image/jpeg', 0.7), name: file.name, el: video });
         };
         video.onerror = () => reject(new Error('无法解码视频文件'));
       } else {
@@ -896,18 +1211,15 @@
         $('val-pitch').textContent = state.voicePitch.toFixed(2);
         $('active-voice-label').textContent = `${vp.name} · ${vp.tag}`;
         renderVoiceGrid();
-        scheduleSaveDraft();
+        pushHistory();
+        scheduleSaveProject();
       });
 
       card.querySelector('.voice-try-btn').addEventListener('click', async e => {
         e.stopPropagation();
         if (state.ttsMode === 'local-neural') {
           try {
-            showToast(
-              audioEngine.isLocalNeuralReady()
-                ? `正在用免费本地 AI 音色试听「${vp.name}」...`
-                : `首次试听正在下载免费 AI 中文语音模型（下载后永久缓存）...`
-            );
+            showToast(audioEngine.isLocalNeuralReady() ? `正在试听本地真声「${vp.name}」...` : `首次试听正在加载 19MB 中文语音模型...`);
             const buf = await audioEngine.synthesizeLocalNeuralTTS(vp.sample, vp, state.voiceRate, null, state.voicePitch);
             audioEngine.playBuffer(buf, state.voiceVolume / 100);
           } catch (err) {
@@ -940,7 +1252,8 @@
 
   function populateSystemVoiceSelect(voices) {
     const sel = $('select-sys-voice');
-    sel.innerHTML = '<option value="auto">智能匹配最佳神经网络音色（推荐）</option>';
+    if (!sel) return;
+    sel.innerHTML = '<option value="auto">智能匹配最佳中文声库（推荐）</option>';
     const sorted = [...voices].sort((a, b) => {
       const aZh = /^zh/i.test(a.lang) ? 0 : 1;
       const bZh = /^zh/i.test(b.lang) ? 0 : 1;
@@ -975,7 +1288,8 @@
         audioEngine.stopPreviewBGM();
         $('btn-preview-bgm').textContent = '试听配乐';
         renderBgmGrid();
-        scheduleSaveDraft();
+        pushHistory();
+        scheduleSaveProject();
       });
       grid.appendChild(card);
     });
@@ -999,7 +1313,8 @@
         state.ratio = r.id;
         renderRatioGrid();
         updateCanvasResolutionAndLayout();
-        scheduleSaveDraft();
+        pushHistory();
+        scheduleSaveProject();
         showToast(`画幅已切换为 ${r.label} (${r.sub})`, 'success');
       });
       grid.appendChild(card);
@@ -1024,7 +1339,8 @@
         state.themeId = th.id;
         renderThemeGrid();
         drawCurrentFrame();
-        scheduleSaveDraft();
+        pushHistory();
+        scheduleSaveProject();
       });
       grid.appendChild(card);
     });
@@ -1042,7 +1358,8 @@
         state.subtitleStyle = st.id;
         renderSubtitleStyleGrid();
         drawCurrentFrame();
-        scheduleSaveDraft();
+        pushHistory();
+        scheduleSaveProject();
       });
       grid.appendChild(btn);
     });
@@ -1051,6 +1368,7 @@
   function syncFormFromState() {
     $('input-full-script').value = state.fullScript;
     $('input-consistency-anchor').value = state.consistencyAnchor || '';
+    $('current-project-name').textContent = state.projectName || '未命名项目';
 
     document.querySelectorAll('#tts-mode-segment .seg-btn').forEach(b => {
       b.classList.toggle('active', b.dataset.ttsMode === state.ttsMode);
@@ -1118,10 +1436,10 @@
     $('system-voice-override-box').classList.toggle('hidden', mode !== 'browser');
 
     const hintMap = {
-      browser: '「免费配音」预览时由系统语音秒级试听；点击「一键秒成片」导出时，默认自动调用内置免费 AI 中文语音模型将真人感配音直接写入 MP4！',
-      'local-neural': '「本地 AI 真声」预览与导出均直接使用本站内置超轻量 19MB 中文神经网络语音（免 Key、几秒加载后永久缓存，支持 8 种音色塑形并直接写入 MP4）。',
-      cloud: '「云端 API」调用硅基流动 / OpenAI / Azure 合成高清音频并精准对齐每个镜头，无弹窗自动混音写入导出视频！',
-      custom: '「自录/上传」用麦克风现场配音或导入本地 MP3/WAV 旁白，自动与 BGM 混音写入导出的高清视频。'
+      browser: '预览使用系统语音零延迟朗读，导出成片默认自动调用本站 19MB 中文神经网络模型将人声直接写入 MP4。',
+      'local-neural': '预览与导出均直接使用本站内置 19MB 中文神经网络真声（免 Key、首次加载后永久缓存）。',
+      cloud: '调用硅基流动 / OpenAI / Azure 合成播音级高清配音，自动对齐时长并混入 MP4。',
+      custom: '用麦克风现场配音或导入本地 MP3/WAV 旁白，自动与背景音乐混音写入导出的视频。'
     };
     $('tts-mode-hint').textContent = hintMap[mode] || '';
   }
@@ -1131,20 +1449,20 @@
     const hasAnyKey = !!(cfg.ttsKey || cfg.imgKey || cfg.llmKey);
     const hasLlm = !!((cfg.llmKey || cfg.ttsKey || cfg.imgKey) && cfg.llmEndpoint);
     $('api-status-dot').classList.toggle('connected', hasAnyKey);
-    $('llm-mode-badge').textContent = hasLlm ? '已接入云端大模型' : '内置智能生成';
+    $('llm-mode-badge').textContent = hasLlm ? '云端大模型' : '内置生成';
 
     const imgProv = cfg.imgProvider || 'pollinations';
     const provNames = {
-      pollinations: '免 Key 公益试玩',
+      pollinations: '免 Key 公益引擎',
       siliconflow: cfg.imgKey || cfg.ttsKey ? '硅基流动已就绪' : '硅基流动 (待填Key)',
-      zhipu: cfg.imgKey || cfg.ttsKey ? '智谱 CogView 已就绪' : '智谱 (待填Key)',
-      openai: cfg.imgKey || cfg.ttsKey ? 'OpenAI 接口已就绪' : 'OpenAI (待填Key)'
+      zhipu: cfg.imgKey || cfg.ttsKey ? '智谱已就绪' : '智谱 (待填Key)',
+      openai: cfg.imgKey || cfg.ttsKey ? 'OpenAI 已就绪' : 'OpenAI (待填Key)'
     };
-    $('img-provider-badge').textContent = provNames[imgProv] || '免 Key 试玩';
+    $('img-provider-badge').textContent = provNames[imgProv] || '免 Key 公益引擎';
   }
 
   /* ========================================================================
-     一键模板 & AI 文案生成
+     模板切换、辅助写稿、封面 PNG & SRT 导出
      ======================================================================== */
   function applyTemplate(tplKey) {
     const t = TPL.SCRIPT_TEMPLATES[tplKey];
@@ -1162,19 +1480,21 @@
     state.transition = t.transition;
     state.headline = t.headline;
     state.subheadline = t.subheadline;
+    state.projectName = t.headline.slice(0, 14);
     state.consistencyAnchor = t.consistencyAnchor || '';
     state.activeSceneIdx = 0;
     currentTime = 0;
     rebuildInfographicDeck(true);
     syncFormFromState();
-    scheduleSaveDraft();
-    showToast('已应用模板，点击播放即可预览！', 'success');
+    pushHistory();
+    scheduleSaveProject();
+    showToast('已应用模板', 'success');
   }
 
   async function handleGenerateScript() {
     const topic = $('input-topic').value.trim();
     if (!topic) {
-      showToast('请先输入一个视频主题，例如：春季露营、效率工具', 'error');
+      showToast('请先输入一个视频主题', 'error');
       $('input-topic').focus();
       return;
     }
@@ -1185,7 +1505,7 @@
 
     if (llmKey && api.llmEndpoint) {
       btn.disabled = true;
-      btn.textContent = 'AI创作中...';
+      btn.textContent = '生成中...';
       try {
         const res = await fetch(api.llmEndpoint, {
           method: 'POST',
@@ -1198,28 +1518,30 @@
             messages: [
               {
                 role: 'system',
-                content: '你是爆款短视频文案专家。请根据用户主题写一段 4~5 句的高留存口播文案，每句一行，字数控制在 16~26 字，并在每句最关键的 1 个词两侧用星号 *重点词* 标出。只返回文案本身，不要编号和多余解释。'
+                content: '你是资深短视频脚本策划。请根据用户主题写一段 4~5 句节奏清晰、逻辑紧凑的口播文案，每句一行，字数控制在 16~26 字，每句可用星号 *重点词* 标出 1 个关键词。只返回文案本身，不要编号和多余说明。'
               },
               { role: 'user', content: `视频主题：${topic}` }
             ],
-            temperature: 0.75
+            temperature: 0.72
           })
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-        if (!content) throw new Error('模型返回内容为空');
+        if (!content) throw new Error('返回为空');
         state.fullScript = content.trim();
-        state.headline = topic.length <= 14 ? topic : topic.slice(0, 14);
+        state.headline = topic.length <= 16 ? topic : topic.slice(0, 16);
+        state.projectName = state.headline;
         state.scenes = TPL.smartSplitScript(state.fullScript, state.voiceRate);
         currentTime = 0;
         rebuildInfographicDeck(true);
         syncFormFromState();
-        scheduleSaveDraft();
-        showToast('云端 AI 已为你生成爆款分镜文案！', 'success');
+        pushHistory();
+        scheduleSaveProject();
+        showToast('文案已生成', 'success');
         return;
       } catch (err) {
-        showToast('云端模型暂不可用，已切换本地智能生成', 'info');
+        showToast('云端接口不可用，已切换内置模板生成', 'info');
       } finally {
         btn.disabled = false;
         btn.textContent = '生成文案';
@@ -1232,19 +1554,50 @@
       state.fullScript = local.script;
       state.headline = local.headline;
       state.subheadline = local.subheadline;
+      state.projectName = topic.slice(0, 14);
       if (state.renderMode !== 'infographic') state.themeId = local.theme;
       state.bgmId = local.bgmId;
       state.scenes = TPL.smartSplitScript(local.script, state.voiceRate);
       currentTime = 0;
       rebuildInfographicDeck(true);
       syncFormFromState();
-      scheduleSaveDraft();
-      showToast(`已生成「${topic}」结构化分镜文案！`, 'success');
+      pushHistory();
+      scheduleSaveProject();
+      showToast(`已生成「${topic}」结构化文案`, 'success');
     }
   }
 
+  function downloadCoverPNG() {
+    try {
+      const dataUrl = renderer.exportCoverPNG(state, currentTime);
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `秒成片封面_${state.ratio.replace(':', 'x')}_${Date.now()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('已保存高清封面图 PNG', 'success');
+    } catch (err) {
+      showToast('封面导出失败：' + err.message, 'error');
+    }
+  }
+
+  function downloadSRTFile() {
+    const srt = renderer.generateSRT(state.scenes);
+    const blob = new Blob(['\uFEFF' + srt], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `秒成片字幕_${Date.now()}.srt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('已导出标准 .SRT 字幕', 'success');
+  }
+
   /* ========================================================================
-     导出弹窗与真实成片流程
+     视频成片导出弹窗
      ======================================================================== */
   function openExportModal() {
     stopPlayback();
@@ -1253,26 +1606,26 @@
     const total = getTotalDuration();
     const voiceObj = TPL.VOICE_PROFILES.find(v => v.id === state.voiceId) || TPL.VOICE_PROFILES[0];
     const bgmObj = TPL.BGM_PRESETS.find(b => b.id === state.bgmId);
-    const bgmLabel = state.bgmId === 'custom-bgm' ? '本地上传配乐' : (bgmObj ? bgmObj.name : '无');
+    const bgmLabel = state.bgmId === 'custom-bgm' ? '本地配乐' : (bgmObj ? bgmObj.name : '无');
     const modeLabel = state.renderMode === 'infographic'
-      ? '动态信息图讲解'
+      ? '动态导图'
       : state.renderMode === 'ai-image'
         ? 'AI 分镜配图'
-        : '潮流动态背景';
+        : '背景与素材';
 
     const voiceModeLabel = state.ttsMode === 'local-neural'
-      ? `免费本地 AI (${voiceObj.name})`
+      ? `本地真声 (${voiceObj.name})`
       : state.ttsMode === 'cloud'
-        ? `云端 AI (${voiceObj.name})`
+        ? `云端接口 (${voiceObj.name})`
         : state.ttsMode === 'custom'
-          ? (audioEngine.customVoiceBuffer ? '自定义人声配音' : '未上传人声')
-          : `免费 AI 写入 (${voiceObj.name})`;
+          ? (audioEngine.customVoiceBuffer ? '自定义人声' : '未上传人声')
+          : `内置中文真声 (${voiceObj.name})`;
 
     $('export-summary-grid').innerHTML = `
-      <div class="summary-item"><div class="summary-label">画面模式 & 分辨率</div><div class="summary-val">${modeLabel} · ${W}×${H}</div></div>
-      <div class="summary-item"><div class="summary-label">总时长 & 帧率</div><div class="summary-val">${total.toFixed(1)} 秒 · ${state.fps} FPS</div></div>
-      <div class="summary-item"><div class="summary-label">配音音色方案</div><div class="summary-val">${escapeHtml(voiceModeLabel)}</div></div>
-      <div class="summary-item"><div class="summary-label">背景音乐 & 分镜数</div><div class="summary-val">${escapeHtml(bgmLabel)} · ${state.scenes.length} 镜</div></div>
+      <div class="summary-item"><div class="summary-label">画面模式 · 分辨率</div><div class="summary-val">${modeLabel} · ${W}×${H}</div></div>
+      <div class="summary-item"><div class="summary-label">预计时长 · 帧率</div><div class="summary-val">${total.toFixed(1)} 秒 · ${state.fps} FPS</div></div>
+      <div class="summary-item"><div class="summary-label">人声配音方案</div><div class="summary-val">${escapeHtml(voiceModeLabel)}</div></div>
+      <div class="summary-item"><div class="summary-label">背景音乐 · 分镜</div><div class="summary-val">${escapeHtml(bgmLabel)} · ${state.scenes.length} 镜</div></div>
     `;
 
     $('export-browser-tts-box').classList.toggle('hidden', state.ttsMode !== 'browser');
@@ -1293,11 +1646,10 @@
 
   async function runVideoExport() {
     if (state.ttsMode === 'cloud' && (!state.apiConfig || !state.apiConfig.ttsKey)) {
-      showToast('请先在顶部「AI 引擎」中填写云端 TTS API Key，或切换为免费配音', 'error');
+      showToast('请先在顶部「接口配置」中填写云端 TTS API Key', 'error');
       return;
     }
 
-    // 关键修复：在用户点击手势的同步阶段立即创建并解锁 AudioContext，避免手机/桌面异步后被自动播放策略静音挂起！
     let preUnlockedAudioCtx = null;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -1305,9 +1657,8 @@
       if (preUnlockedAudioCtx.state === 'suspended') {
         preUnlockedAudioCtx.resume().catch(() => {});
       }
-      // 同时解锁主音频上下文
       audioEngine.getAudioContext();
-    } catch (e) { /* fallback in exportVideo */ }
+    } catch (e) { /* fallback */ }
 
     const radio = document.querySelector('input[name="browserExportAudio"]:checked');
     const browserAudioMode = radio ? radio.value : 'local-neural';
@@ -1317,7 +1668,7 @@
     $('export-stage-done').classList.add('hidden');
     $('export-percent-text').textContent = '0%';
     $('export-progress-fill').style.width = '0%';
-    $('export-status-text').textContent = '准备渲染中...';
+    $('export-status-text').textContent = '正在准备渲染...';
 
     exportAbortCtrl = new AbortController();
 
@@ -1355,10 +1706,10 @@
 
       $('export-result-meta').innerHTML = `
         ${voiceBadge}
-        <span class="info-pill info-pill-accent">格式: ${result.ext.toUpperCase()}</span>
-        <span class="info-pill">分辨率: ${result.width}×${result.height}</span>
-        <span class="info-pill">时长: ${result.duration.toFixed(1)}s</span>
-        <span class="info-pill">体积: ${formatBytes(result.sizeBytes)}</span>
+        <span class="info-pill info-pill-accent">${result.ext.toUpperCase()}</span>
+        <span class="info-pill">${result.width}×${result.height}</span>
+        <span class="info-pill">${result.duration.toFixed(1)}s</span>
+        <span class="info-pill">${formatBytes(result.sizeBytes)}</span>
       `;
 
       $('export-stage-progress').classList.add('hidden');
@@ -1370,7 +1721,7 @@
         preUnlockedAudioCtx.close().catch(() => {});
       }
       if (err && err.message === 'ABORTED') {
-        showToast('已取消视频导出', 'info');
+        showToast('已取消导出', 'info');
       } else {
         showToast('视频导出失败：' + (err.message || err), 'error');
       }
@@ -1379,22 +1730,8 @@
     }
   }
 
-  function downloadSRTFile() {
-    const srt = renderer.generateSRT(state.scenes);
-    const blob = new Blob(['\uFEFF' + srt], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `秒成片字幕_${Date.now()}.srt`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast('已导出标准 .SRT 字幕文件', 'success');
-  }
-
   /* ========================================================================
-     AI 增强配置弹窗
+     扩展接口配置弹窗
      ======================================================================== */
   const TTS_PROVIDER_DEFAULTS = {
     siliconflow: { endpoint: 'https://api.siliconflow.cn/v1/audio/speech', model: 'FunAudioLLM/CosyVoice2-0.5B' },
@@ -1406,7 +1743,7 @@
   function openApiModal() {
     const cfg = state.apiConfig || loadApiConfig();
     $('api-img-provider').value = cfg.imgProvider || 'pollinations';
-    $('api-img-model').value = cfg.imgModel || 'flux';
+    $('api-img-model').value = cfg.imgModel || '';
     $('api-img-endpoint').value = cfg.imgEndpoint || '';
     $('api-img-key').value = cfg.imgKey || '';
 
@@ -1439,57 +1776,92 @@
   }
 
   /* ========================================================================
-     事件绑定初始化
+     工作室事件绑定
      ======================================================================== */
-  function bindEvents() {
+  function bindStudioEvents() {
+    // 顶部与移动端模板切换
     document.querySelectorAll('.tpl-pill').forEach(btn => {
       btn.addEventListener('click', () => applyTemplate(btn.dataset.template));
     });
 
-    // 3大成片模式切换
+    // 用户账号菜单与项目管理
+    $('btn-user-menu').addEventListener('click', e => {
+      e.stopPropagation();
+      const dd = $('user-dropdown');
+      const willOpen = dd.classList.contains('hidden');
+      dd.classList.toggle('hidden', !willOpen);
+      $('btn-user-menu').setAttribute('aria-expanded', String(willOpen));
+    });
+    document.addEventListener('click', e => {
+      if (!e.target.closest('#user-chip')) {
+        $('user-dropdown').classList.add('hidden');
+      }
+    });
+
+    $('btn-open-projects').addEventListener('click', openProjectsModal);
+    $('btn-menu-projects').addEventListener('click', () => {
+      $('user-dropdown').classList.add('hidden');
+      openProjectsModal();
+    });
+    $('btn-menu-new-project').addEventListener('click', () => {
+      $('user-dropdown').classList.add('hidden');
+      createNewProject();
+    });
+    $('btn-menu-reset').addEventListener('click', () => {
+      $('user-dropdown').classList.add('hidden');
+      applyTemplate('infographic-demo');
+    });
+    $('btn-menu-logout').addEventListener('click', handleLogout);
+
+    $('btn-close-projects').addEventListener('click', () => $('projects-modal').classList.add('hidden'));
+    $('btn-create-project').addEventListener('click', () => {
+      const name = $('input-new-project-name').value;
+      $('input-new-project-name').value = '';
+      createNewProject(name);
+    });
+
+    // 撤销 / 重做 / 封面导出
+    $('btn-undo').addEventListener('click', performUndo);
+    $('btn-redo').addEventListener('click', performRedo);
+    $('btn-save-cover').addEventListener('click', downloadCoverPNG);
+    $('btn-result-cover').addEventListener('click', downloadCoverPNG);
+
+    // 3大画面呈现模式切换
     document.querySelectorAll('#render-mode-grid .mode-card').forEach(card => {
       card.addEventListener('click', () => {
         const nextMode = card.dataset.renderMode;
         state.renderMode = nextMode;
         if (nextMode === 'infographic') {
-          if (state.themeId === 'aurora' || state.themeId === 'dopamine') {
-            state.themeId = 'emerald-board';
-            renderThemeGrid();
-          }
           rebuildInfographicDeck();
         } else if (nextMode === 'ai-image') {
-          if (state.subheadline === '文案秒变思维导图动画') {
-            state.subheadline = 'AI 分镜生图 · 一键成片';
-            $('input-subheadline').value = state.subheadline;
-          }
-          if (state.headline === '秒成片动态导图 · 结构化讲解') {
-            state.headline = 'AI 分镜自动生图 · 一键成片';
+          if (state.headline === '字落成帧 · 高效结构化讲解') {
+            state.headline = '分镜配图 · 一键生成视频';
             $('input-headline').value = state.headline;
           }
         }
         updateRenderModeUI();
         renderSceneList();
         drawCurrentFrame();
-        scheduleSaveDraft();
+        pushHistory();
+        scheduleSaveProject();
       });
     });
 
-    // 动态导图重排
     $('btn-rebuild-deck').addEventListener('click', () => {
       rebuildInfographicDeck(true);
       drawCurrentFrame();
-      showToast('已按当前文案自动重排动态导图版式！', 'success');
+      pushHistory();
+      showToast('已重新排版动态导图', 'success');
     });
 
-    // AI 分镜生图控制
     $('input-consistency-anchor').addEventListener('input', e => {
       state.consistencyAnchor = e.target.value;
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     $('btn-ai-gen-all').addEventListener('click', generateAllSceneAIImages);
     $('btn-open-img-api').addEventListener('click', openApiModal);
 
-    // 左侧标签栏切换
+    // 左侧三步标签切换
     document.querySelectorAll('.editor-tab').forEach(tab => {
       tab.addEventListener('click', () => {
         const target = tab.dataset.tab;
@@ -1512,7 +1884,7 @@
     $('input-full-script').addEventListener('input', e => {
       state.fullScript = e.target.value;
       updateScriptMetrics();
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
 
     $('btn-smart-split').addEventListener('click', () => {
@@ -1528,35 +1900,45 @@
         if (oldMedias[i]) sc.media = oldMedias[i];
       });
       state.scenes = nextScenes;
-      // 从新文案首句自动提炼干净的主标题
+
       const firstSentence = text.replace(/\*/g, '').split(/[。！？!?\n]/)[0].trim();
       if (firstSentence.length >= 4) {
-        const niceHead = firstSentence.length > 18
-          ? firstSentence.slice(0, 18).replace(/[，,、；;：:\s]+$/, '')
-          : firstSentence;
+        let niceHead = firstSentence;
+        if (firstSentence.length > 22) {
+          const firstClause = firstSentence.split(/[，,、；;：:]/)[0].trim();
+          niceHead = firstClause.length >= 6 && firstClause.length <= 20
+            ? firstClause
+            : firstSentence.slice(0, 20).replace(/[，,、；;：:\s]+$/, '') + '…';
+        }
         state.headline = niceHead;
+        if (/^(我的首个短片|新建讲解短片|新项目)/.test(state.projectName || '')) {
+          state.projectName = niceHead.replace(/…$/, '').slice(0, 14);
+        }
         $('input-headline').value = state.headline;
       }
+
       state.activeSceneIdx = 0;
       currentTime = 0;
       rebuildInfographicDeck(true);
       renderSceneList();
-      scheduleSaveDraft();
-      showToast(`已智能拆分为 ${nextScenes.length} 个分镜并同步更新动态导图`, 'success');
+      pushHistory();
+      scheduleSaveProject();
+      showToast(`已拆分为 ${nextScenes.length} 个分镜`, 'success');
     });
 
     $('btn-add-scene').addEventListener('click', () => {
       state.scenes.push({
         id: 'sc_' + Date.now(),
-        text: '在这里输入新的*分镜台词*...',
-        duration: 3.0,
+        text: '输入新的*分镜台词*...',
+        duration: 3.5,
         media: null
       });
       syncScriptFromScenes();
       rebuildInfographicDeck();
       renderSceneList();
       jumpToScene(state.scenes.length - 1);
-      scheduleSaveDraft();
+      pushHistory();
+      scheduleSaveProject();
     });
 
     // 配音模式
@@ -1565,38 +1947,37 @@
         state.ttsMode = btn.dataset.ttsMode;
         document.querySelectorAll('#tts-mode-segment .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
         updateTtsModeVisibility();
-        scheduleSaveDraft();
+        scheduleSaveProject();
         if (state.ttsMode === 'cloud' && (!state.apiConfig || !state.apiConfig.ttsKey)) {
-          showToast('提示：请点击顶部「AI 引擎」填入云端 TTS Key 以激活云端配音');
+          showToast('提示：请先在顶部「接口配置」填写云端 TTS Key');
         }
       });
     });
 
     $('select-sys-voice').addEventListener('change', e => {
       state.sysVoiceOverride = e.target.value;
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
 
     $('range-rate').addEventListener('input', e => {
       state.voiceRate = parseFloat(e.target.value);
       $('val-rate').textContent = state.voiceRate.toFixed(2) + 'x';
-      // 调节语速时同步重算各分镜推荐时长，避免调慢语速导致切镜吞字
       state.scenes.forEach(sc => {
         sc.duration = TPL.estimateSceneDuration(sc.text, state.voiceRate);
       });
       rebuildInfographicDeck();
       renderSceneList();
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     $('range-pitch').addEventListener('input', e => {
       state.voicePitch = parseFloat(e.target.value);
       $('val-pitch').textContent = state.voicePitch.toFixed(2);
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     $('range-voice-vol').addEventListener('input', e => {
       state.voiceVolume = parseInt(e.target.value, 10);
       $('val-voice-vol').textContent = state.voiceVolume + '%';
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
 
     $('input-voice-file').addEventListener('change', async e => {
@@ -1609,7 +1990,7 @@
         player.src = res.url;
         player.classList.remove('hidden');
         $('btn-clear-voice').classList.remove('hidden');
-        showToast('自定义配音加载成功！导出时将自动写入视频', 'success');
+        showToast('自定义配音加载成功', 'success');
       } catch (err) {
         showToast('音频解码失败：' + err.message, 'error');
       }
@@ -1624,7 +2005,7 @@
           btn.classList.add('recording');
           $('rec-btn-text').textContent = '点击停止录音';
           $('custom-voice-status').textContent = '录音中...';
-          showToast('麦克风录音已开始，请朗读文案');
+          showToast('麦克风录音已开始');
         } catch (err) {
           showToast('无法启动麦克风：' + err.message, 'error');
         }
@@ -1639,7 +2020,7 @@
           player.src = res.url;
           player.classList.remove('hidden');
           $('btn-clear-voice').classList.remove('hidden');
-          showToast(`录音完成 (${res.duration.toFixed(1)}秒)，已就绪！`, 'success');
+          showToast(`录音完成 (${res.duration.toFixed(1)}秒)`, 'success');
         } catch (err) {
           isMicRecording = false;
           btn.classList.remove('recording');
@@ -1659,7 +2040,7 @@
 
     $('btn-preview-bgm').addEventListener('click', () => {
       if (state.bgmId === 'none') {
-        showToast('当前选择了「无背景音乐」，请先选一种曲风');
+        showToast('请先选择一种背景音乐风格');
         return;
       }
       stopPlayback();
@@ -1676,7 +2057,7 @@
         state.bgmId = 'custom-bgm';
         $('custom-bgm-name').textContent = res.name;
         renderBgmGrid();
-        showToast(`已导入本地配乐：${res.name}`, 'success');
+        showToast(`已导入配乐：${res.name}`, 'success');
       } catch (err) {
         showToast('音乐解析失败：' + err.message, 'error');
       }
@@ -1685,11 +2066,11 @@
     $('range-bgm-vol').addEventListener('input', e => {
       state.bgmVolume = parseInt(e.target.value, 10);
       $('val-bgm-vol').textContent = state.bgmVolume + '%';
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     $('toggle-ducking').addEventListener('change', e => {
       state.bgmDucking = e.target.checked;
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
 
     document.querySelectorAll('#quality-segment .seg-btn').forEach(btn => {
@@ -1697,7 +2078,7 @@
         state.quality = Number(btn.dataset.quality);
         document.querySelectorAll('#quality-segment .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
         updateCanvasResolutionAndLayout();
-        scheduleSaveDraft();
+        scheduleSaveProject();
       });
     });
     document.querySelectorAll('#fps-segment .seg-btn').forEach(btn => {
@@ -1705,7 +2086,7 @@
         state.fps = Number(btn.dataset.fps);
         document.querySelectorAll('#fps-segment .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
         updateCanvasResolutionAndLayout();
-        scheduleSaveDraft();
+        scheduleSaveProject();
       });
     });
 
@@ -1726,7 +2107,7 @@
       }
       renderSceneList();
       drawCurrentFrame();
-      showToast(`已自动将 ${list.length} 个素材匹配至全部 ${loaded} 个分镜！`, 'success');
+      showToast(`已匹配 ${loaded} 个分镜素材`, 'success');
     };
 
     $('input-batch-media').addEventListener('change', e => handleBatchFiles(e.target.files));
@@ -1744,69 +2125,69 @@
       $('input-batch-media').value = '';
       renderSceneList();
       drawCurrentFrame();
-      showToast('已清空所有自定义画面素材');
+      showToast('已清空素材');
     });
 
     $('range-scrim').addEventListener('input', e => {
       state.scrimOpacity = parseInt(e.target.value, 10);
       $('val-scrim').textContent = state.scrimOpacity + '%';
       drawCurrentFrame();
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     $('toggle-kenburns').addEventListener('change', e => {
       state.kenBurns = e.target.checked;
       drawCurrentFrame();
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     $('select-transition').addEventListener('change', e => {
       state.transition = e.target.value;
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     document.querySelectorAll('#sub-pos-segment .seg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         state.subtitlePosition = btn.dataset.subPos;
         document.querySelectorAll('#sub-pos-segment .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
         drawCurrentFrame();
-        scheduleSaveDraft();
+        scheduleSaveProject();
       });
     });
     $('range-font-size').addEventListener('input', e => {
       state.fontSizePct = parseInt(e.target.value, 10);
       $('val-font-size').textContent = state.fontSizePct + '%';
       drawCurrentFrame();
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     $('toggle-headline').addEventListener('change', e => {
       state.showHeadline = e.target.checked;
       $('headline-inputs').classList.toggle('hidden', !state.showHeadline);
       drawCurrentFrame();
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     $('input-headline').addEventListener('input', e => {
       state.headline = e.target.value;
       drawCurrentFrame();
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     $('input-subheadline').addEventListener('input', e => {
       state.subheadline = e.target.value;
       drawCurrentFrame();
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     $('toggle-waveform').addEventListener('change', e => {
       state.showWaveform = e.target.checked;
       drawCurrentFrame();
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     $('toggle-watermark').addEventListener('change', e => {
       state.showWatermark = e.target.checked;
       $('watermark-inputs').classList.toggle('hidden', !state.showWatermark);
       drawCurrentFrame();
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
     $('input-watermark').addEventListener('input', e => {
       state.watermarkText = e.target.value;
       drawCurrentFrame();
-      scheduleSaveDraft();
+      scheduleSaveProject();
     });
 
     $('btn-toggle-safe').addEventListener('click', () => {
@@ -1839,29 +2220,46 @@
       drawCurrentFrame();
     });
 
+    // 全局键盘快捷键（空格播放/暂停、Ctrl+Z 撤销、Ctrl+Y 重做）
     window.addEventListener('keydown', e => {
-      if (e.code !== 'Space') return;
+      if (!auth.getUser()) return;
       const tag = (e.target && e.target.tagName) || '';
-      if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag)) return;
-      if (!$('export-modal').classList.contains('hidden') || !$('api-modal').classList.contains('hidden')) return;
-      e.preventDefault();
-      togglePlay();
+      const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
+      const modalOpen =
+        !$('export-modal').classList.contains('hidden') ||
+        !$('api-modal').classList.contains('hidden') ||
+        !$('projects-modal').classList.contains('hidden');
+
+      if (!inInput && !modalOpen && (e.ctrlKey || e.metaKey)) {
+        if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          performUndo();
+          return;
+        }
+        if (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey)) {
+          e.preventDefault();
+          performRedo();
+          return;
+        }
+      }
+
+      if (e.code === 'Space' && !inInput && tag !== 'BUTTON' && !modalOpen) {
+        e.preventDefault();
+        togglePlay();
+      }
     });
 
-    window.addEventListener('resize', () => updateCanvasResolutionAndLayout());
+    window.addEventListener('resize', () => {
+      if (auth.getUser()) updateCanvasResolutionAndLayout();
+    });
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => updateCanvasResolutionAndLayout());
+      const ro = new ResizeObserver(() => {
+        if (auth.getUser()) updateCanvasResolutionAndLayout();
+      });
       ro.observe(stageViewport);
     }
 
-    $('btn-reset').addEventListener('click', () => {
-      stopPlayback();
-      localStorage.removeItem(STORAGE_KEY);
-      state = createDefaultState();
-      currentTime = 0;
-      syncFormFromState();
-      showToast('已重置为默认模板', 'success');
-    });
+    $('btn-reset').addEventListener('click', () => applyTemplate('infographic-demo'));
 
     $('btn-open-export').addEventListener('click', openExportModal);
     $('btn-close-export').addEventListener('click', closeExportModal);
@@ -1876,7 +2274,6 @@
     });
     $('btn-result-srt').addEventListener('click', downloadSRTFile);
 
-    // AI 引擎弹窗
     $('btn-api-settings').addEventListener('click', openApiModal);
     $('btn-close-api').addEventListener('click', () => $('api-modal').classList.add('hidden'));
 
@@ -1900,23 +2297,23 @@
       localStorage.setItem(API_STORAGE_KEY, JSON.stringify(state.apiConfig));
       updateApiStatusBadge();
       $('api-modal').classList.add('hidden');
-      showToast('AI 引擎配置已保存在本地浏览器', 'success');
+      showToast('接口配置已保存', 'success');
     });
     $('btn-clear-api').addEventListener('click', () => {
       localStorage.removeItem(API_STORAGE_KEY);
       state.apiConfig = loadApiConfig();
       openApiModal();
       updateApiStatusBadge();
-      showToast('已重置本地 API 配置');
+      showToast('已清除本地接口配置');
     });
     $('btn-test-tts-api').addEventListener('click', async () => {
       const cfg = collectApiModalConfig();
       const vp = TPL.VOICE_PROFILES.find(v => v.id === state.voiceId) || TPL.VOICE_PROFILES[0];
       try {
-        showToast('正在请求云端 AI 语音合成测试...');
+        showToast('正在测试云端配音...');
         const buf = await audioEngine.synthesizeCloudTTS('秒成片云端音色连接成功，声音清晰自然！', vp, 1.0, cfg);
         audioEngine.playBuffer(buf, 1.0);
-        showToast('测试成功！已播放云端 AI 语音', 'success');
+        showToast('测试成功，已播放云端语音', 'success');
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -1924,11 +2321,19 @@
   }
 
   /* ========================================================================
-     启动初始化
+     启动引导：检查登录状态，未登录则拦截显示登录/注册门禁页
      ======================================================================== */
   audioEngine.onVoicesLoaded = voices => populateSystemVoiceSelect(voices);
   populateSystemVoiceSelect(audioEngine.systemVoices.length ? audioEngine.systemVoices : []);
 
-  bindEvents();
-  syncFormFromState();
+  bindAuthEvents();
+  updateFirstVisitHint();
+
+  const existingUser = auth.getUser();
+  if (existingUser) {
+    enterStudioForUser(existingUser);
+  } else {
+    $('auth-screen').classList.remove('hidden');
+    $('studio-shell').classList.add('hidden');
+  }
 })(window.MCP);

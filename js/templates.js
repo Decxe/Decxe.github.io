@@ -207,11 +207,23 @@ window.MCP = window.MCP || {};
     }
   ];
 
-  /** 9套动态视觉主题背景（含样片同款深墨绿导图板） */
+  /** 10套视觉主题背景（首推清透白昼导图板 + 经典墨绿导图板，浅色高级感优先） */
   const VISUAL_THEMES = [
     {
+      id: 'ivory-board',
+      name: '清透白昼板',
+      sub: '高级浅色画布 · 杂志级导图',
+      swatch: 'linear-gradient(135deg,#faf9f6,#eff2f5,#0f766e)',
+      isLight: true,
+      bg: ['#faf9f6', '#f4f5f7', '#eceff3'],
+      blobs: ['rgba(15,118,110,0.08)', 'rgba(217,119,6,0.06)', 'rgba(100,116,139,0.07)'],
+      accent: '#0f766e',
+      highlight: '#0f766e',
+      textColor: '#14171f'
+    },
+    {
       id: 'emerald-board',
-      name: '墨绿导图板',
+      name: '经典墨绿板',
       sub: '秒成片经典 · 思维导图专用',
       swatch: 'linear-gradient(135deg,#0c3c2d,#114c3a,#facc15)',
       isLight: false,
@@ -222,64 +234,16 @@ window.MCP = window.MCP || {};
       textColor: '#ffffff'
     },
     {
-      id: 'aurora',
-      name: '极光流动',
-      sub: '深空流体光晕 · 爆款通用',
-      swatch: 'linear-gradient(135deg,#091926,#07c160,#4f46e5)',
-      isLight: false,
-      bg: ['#070d17', '#0a1f2e', '#13112b'],
-      blobs: ['rgba(7,193,96,0.42)', 'rgba(6,182,212,0.38)', 'rgba(99,102,241,0.40)'],
-      accent: '#4ade80',
-      highlight: '#fde047',
-      textColor: '#ffffff'
-    },
-    {
-      id: 'cyber',
-      name: '赛博霓虹',
-      sub: '科技感网格 · 数码科普',
-      swatch: 'linear-gradient(135deg,#0a051c,#9333ea,#06b6d4)',
-      isLight: false,
-      bg: ['#070415', '#170a33', '#091833'],
-      blobs: ['rgba(217,70,239,0.35)', 'rgba(6,182,212,0.38)', 'rgba(99,102,241,0.32)'],
-      accent: '#22d3ee',
-      highlight: '#f472b6',
-      textColor: '#f8fafc'
-    },
-    {
-      id: 'sunset',
-      name: '治愈晨光',
-      sub: '暖调光斑 · 情感/Vlog',
-      swatch: 'linear-gradient(135deg,#2d1224,#f97316,#fbbf24)',
-      isLight: false,
-      bg: ['#1d0f1d', '#431a2c', '#261428'],
-      blobs: ['rgba(251,146,60,0.45)', 'rgba(244,114,182,0.38)', 'rgba(250,204,21,0.30)'],
-      accent: '#fbbf24',
-      highlight: '#fef08a',
-      textColor: '#fffbeb'
-    },
-    {
       id: 'minimal',
-      name: '极简杂志',
-      sub: '高级米白留白 · 干货书单',
+      name: '暖纸书单',
+      sub: '高级米白留白 · 干货口播',
       swatch: 'linear-gradient(135deg,#f8f5ef,#e7e0d2,#d6cfc2)',
       isLight: true,
-      bg: ['#f7f4ee', '#efe9de', '#e8e0d2'],
-      blobs: ['rgba(16,185,129,0.14)', 'rgba(245,158,11,0.15)', 'rgba(99,102,241,0.12)'],
-      accent: '#059669',
-      highlight: '#dc2626',
+      bg: ['#f8f5ef', '#f1ece2', '#e8e0d2'],
+      blobs: ['rgba(15,118,110,0.09)', 'rgba(217,119,6,0.10)', 'rgba(120,113,108,0.08)'],
+      accent: '#0f766e',
+      highlight: '#b45309',
       textColor: '#18181b'
-    },
-    {
-      id: 'cinema',
-      name: '暗夜电影',
-      sub: '黑金胶片感 · 解说/影评',
-      swatch: 'linear-gradient(135deg,#09090b,#27272a,#b45309)',
-      isLight: false,
-      bg: ['#09090b', '#181512', '#0c0a09'],
-      blobs: ['rgba(217,119,6,0.28)', 'rgba(245,158,11,0.22)', 'rgba(120,113,108,0.20)'],
-      accent: '#f59e0b',
-      highlight: '#fde68a',
-      textColor: '#fafaf9'
     },
     {
       id: 'guofeng',
@@ -288,34 +252,82 @@ window.MCP = window.MCP || {};
       swatch: 'linear-gradient(135deg,#ebe5d8,#78716c,#991b1b)',
       isLight: true,
       bg: ['#efeae0', '#e4ddd0', '#dbd2c3'],
-      blobs: ['rgba(68,64,60,0.18)', 'rgba(120,113,108,0.16)', 'rgba(185,28,28,0.10)'],
+      blobs: ['rgba(68,64,60,0.16)', 'rgba(120,113,108,0.14)', 'rgba(185,28,28,0.09)'],
       accent: '#b91c1c',
       highlight: '#991b1b',
       textColor: '#1c1917'
     },
     {
+      id: 'slate-board',
+      name: '静谧石板',
+      sub: '低饱和灰蓝 · 商务科技',
+      swatch: 'linear-gradient(135deg,#1e2430,#2a3342,#38bdf8)',
+      isLight: false,
+      bg: ['#181d27', '#212836', '#141922'],
+      blobs: ['rgba(56,189,248,0.18)', 'rgba(20,184,166,0.14)', 'rgba(148,163,184,0.12)'],
+      accent: '#38bdf8',
+      highlight: '#fde68a',
+      textColor: '#f8fafc'
+    },
+    {
+      id: 'aurora',
+      name: '极光流动',
+      sub: '深空流体光晕 · 通用短片',
+      swatch: 'linear-gradient(135deg,#091926,#07c160,#4f46e5)',
+      isLight: false,
+      bg: ['#070d17', '#0a1f2e', '#13112b'],
+      blobs: ['rgba(7,193,96,0.36)', 'rgba(6,182,212,0.32)', 'rgba(99,102,241,0.34)'],
+      accent: '#4ade80',
+      highlight: '#fde047',
+      textColor: '#ffffff'
+    },
+    {
+      id: 'sunset',
+      name: '治愈晨光',
+      sub: '暖调光斑 · 情感/记录',
+      swatch: 'linear-gradient(135deg,#2d1224,#f97316,#fbbf24)',
+      isLight: false,
+      bg: ['#1d0f1d', '#431a2c', '#261428'],
+      blobs: ['rgba(251,146,60,0.42)', 'rgba(244,114,182,0.34)', 'rgba(250,204,21,0.26)'],
+      accent: '#fbbf24',
+      highlight: '#fef08a',
+      textColor: '#fffbeb'
+    },
+    {
+      id: 'cinema',
+      name: '暗夜电影',
+      sub: '黑金胶片感 · 解说/影评',
+      swatch: 'linear-gradient(135deg,#09090b,#27272a,#b45309)',
+      isLight: false,
+      bg: ['#09090b', '#181512', '#0c0a09'],
+      blobs: ['rgba(217,119,6,0.26)', 'rgba(245,158,11,0.20)', 'rgba(120,113,108,0.18)'],
+      accent: '#f59e0b',
+      highlight: '#fde68a',
+      textColor: '#fafaf9'
+    },
+    {
       id: 'cosmos',
       name: '科技星云',
-      sub: '星空连线 · 商业/AI',
+      sub: '星空连线 · 商业/科普',
       swatch: 'linear-gradient(135deg,#030712,#1d4ed8,#0ea5e9)',
       isLight: false,
       bg: ['#030712', '#0b1936', '#040a1a'],
-      blobs: ['rgba(59,130,246,0.36)', 'rgba(14,165,233,0.32)', 'rgba(129,140,248,0.28)'],
+      blobs: ['rgba(59,130,246,0.32)', 'rgba(14,165,233,0.28)', 'rgba(129,140,248,0.24)'],
       accent: '#38bdf8',
       highlight: '#fde047',
       textColor: '#f8fafc'
     },
     {
-      id: 'dopamine',
-      name: '活力多巴胺',
-      sub: '潮流撞色 · 种草/探店',
-      swatch: 'linear-gradient(135deg,#ec4899,#8b5cf6,#06b6d4)',
+      id: 'cyber',
+      name: '赛博霓虹',
+      sub: '透视网格 · 数码潮玩',
+      swatch: 'linear-gradient(135deg,#0a051c,#9333ea,#06b6d4)',
       isLight: false,
-      bg: ['#1e1038', '#331144', '#102446'],
-      blobs: ['rgba(244,63,94,0.48)', 'rgba(168,85,247,0.45)', 'rgba(14,165,233,0.42)'],
-      accent: '#fb7185',
-      highlight: '#fef08a',
-      textColor: '#ffffff'
+      bg: ['#070415', '#170a33', '#091833'],
+      blobs: ['rgba(217,70,239,0.32)', 'rgba(6,182,212,0.34)', 'rgba(99,102,241,0.28)'],
+      accent: '#22d3ee',
+      highlight: '#f472b6',
+      textColor: '#f8fafc'
     }
   ];
 
@@ -471,43 +483,41 @@ window.MCP = window.MCP || {};
     }
   ];
 
-  /** 6大开箱即用爆款模板（新增样片同款「导图秒成片」） */
+  /** 6大开箱即用爆款模板（首推清透浅色高级感导图讲解） */
   const SCRIPT_TEMPLATES = {
     'infographic-demo': {
       renderMode: 'infographic',
-      headline: '秒成片动态导图 · 结构化讲解',
-      subheadline: '文案秒变思维导图动画',
+      headline: '字落成帧 · 高效结构化讲解',
+      subheadline: '秒成片创作工作台',
       ratio: '9:16',
-      theme: 'emerald-board',
+      theme: 'ivory-board',
       voiceId: 'xiaoxiao',
       bgmId: 'lofi',
       subtitleStyle: 'classic-outline',
       transition: 'fade',
       consistencyAnchor: '',
       script:
-        '想让干货文案瞬间变成*高级动态导图视频*？只需输入脚本即可一键拆解。\n' +
-        '系统自动将内容提炼为流程图、清单卡、步骤条和中心思维导图四种版式。\n' +
-        '配音朗读到哪一条要点，金色聚焦框就自动高亮并精准追踪进度。\n' +
-        '同时还能一键切换*AI分镜生图模式*，让每句文案自动匹配专属写实或动漫画面。\n' +
-        '自由切换九比十六竖屏或十六比九横屏，点击右上角即可*一键导出高清成片*！'
+        '文案秒变短片：粘贴脚本文案，自动智能拆镜，生成结构化导图，产出*高清讲解短片*。\n' +
+        '四大动态版式：流程连线图，图标清单勾选卡，横向步骤卡片，中心发散思维导图。\n' +
+        '真声节奏同步：内置中文神经配音，逐镜自然朗读，聚焦框随声流转，告别切镜吞字。\n' +
+        '全画幅一键导出：竖屏横屏随心切换，支持*AI 分镜配图*，导出高清封面，MP4 直出保存。'
     },
     'viral-hook': {
       renderMode: 'theme',
-      headline: '文案一粘贴，十秒出大片',
-      subheadline: '秒成片 AI 工坊 · 效率神器',
+      headline: '文案一粘贴，轻松出成片',
+      subheadline: '秒成片 · 轻量剪辑工作台',
       ratio: '9:16',
-      theme: 'aurora',
+      theme: 'minimal',
       voiceId: 'xiaoxiao',
       bgmId: 'upbeat',
       subtitleStyle: 'karaoke',
       transition: 'zoom',
-      consistencyAnchor: '现代科技感工作室，柔光人像，电影级写实画面',
+      consistencyAnchor: '现代明亮极简工作室，自然柔光，电影级写实画面',
       script:
-        '还在花几个小时剪一条短视频吗？\n' +
+        '还在花几个小时反复对齐字幕和配音吗？\n' +
         '现在只要输入你的*核心文案*，就能一键自动拆解分镜。\n' +
-        '自由切换*多种AI音色*，九比十六竖屏或十六比九横屏随心调整。\n' +
-        '自动叠加动态思维导图、AI分镜生图与免版权动感配乐。\n' +
-        '点击右上角*一键秒成片*，立刻导出你的专属高清视频！'
+        '自由切换*多种声音风格*，竖屏或横屏画幅随心调整。\n' +
+        '自动叠加动态导图、分镜配图与轻柔配乐，点击右上角即可*一键导出成片*。'
     },
     healing: {
       renderMode: 'theme',
@@ -545,25 +555,25 @@ window.MCP = window.MCP || {};
     },
     product: {
       renderMode: 'ai-image',
-      headline: '打工人桌面必备的效率好物',
-      subheadline: '真实测评 · 闭眼入清单',
+      headline: '桌面必备的三件效率好物',
+      subheadline: '真实测评 · 精选清单',
       ratio: '3:4',
-      theme: 'dopamine',
+      theme: 'ivory-board',
       voiceId: 'xiaoyi',
       bgmId: 'upbeat',
       subtitleStyle: 'glass-card',
       transition: 'zoom',
-      consistencyAnchor: '极简美学现代书桌，柔和暖光摄影，高级数码产品质感',
+      consistencyAnchor: '极简美学现代原木书桌，自然日光摄影，高级数码产品质感',
       script:
-        '每天面对电脑八小时，这三件*神仙好物*真的把幸福感拉满了！\n' +
-        '第一件是屏幕挂灯，柔和不刺眼，深夜加班眼睛也能*轻松不干涩*。\n' +
-        '第二件是人体工学支架，一秒抬高视线，彻底告别低头酸痛。\n' +
+        '每天面对电脑八小时，这三件*桌面好物*真的把效率与舒适度拉满了！\n' +
+        '第一件是屏幕挂灯，柔和不刺眼，深夜工作眼睛也能*轻松不干涩*。\n' +
+        '第二件是人体工学支架，自然抬高视线，彻底告别低头酸痛。\n' +
         '评论区告诉我，你桌面上最离不开的宝藏单品是什么？'
     },
     vlog: {
       renderMode: 'theme',
       headline: '逃离城市48小时 · 山野露营记',
-      subheadline: '周末去哪儿 · 治愈Vlog',
+      subheadline: '周末去哪儿 · 治愈记录',
       ratio: '16:9',
       theme: 'guofeng',
       voiceId: 'xiaoxiao',
@@ -659,22 +669,39 @@ window.MCP = window.MCP || {};
       clean.replace(/^(然后|接着|并且|同时|而且|另外|首先|其次|最后|此外|但是|因此|所以|如果|现在|系统|所有人都?|在此基础上?)/, '')
     ) || clean;
 
-    if (stripped.length <= 7) {
-      return { title: stripped, desc: clean !== stripped ? clean.slice(0, 20) : '' };
+    if (stripped.length <= 8) {
+      return { title: stripped, desc: clean !== stripped ? clean.slice(0, 22) : '' };
     }
     const firstClause = stripEdgePunct(stripped.split(/[，,、\s]/)[0]);
-    const niceTitle = firstClause.length >= 2 && firstClause.length <= 7
+    const niceTitle = firstClause.length >= 2 && firstClause.length <= 10
       ? firstClause
-      : stripEdgePunct(stripped.slice(0, 6));
+      : stripEdgePunct(stripped.slice(0, 8));
     return {
-      title: niceTitle || stripped.slice(0, 6),
+      title: niceTitle || stripped.slice(0, 8),
       desc: stripped.length > 22 ? stripped.slice(0, 21) + '…' : stripped
     };
   }
 
+  /** 检测并提取行首「短标题：正文要点...」结构 */
+  function extractPrefixHeading(rawText) {
+    const clean = cleanPure(rawText);
+    const m = clean.match(/^([^，,。！？!?;；：:]{2,9})[：:]\s*(.+)$/);
+    if (!m) return { prefixHeading: '', body: rawText };
+    const rest = m[2].trim();
+    // 只有当冒号后面包含至少两个子句或足够长时，才将冒号前作为独立页标题
+    const subCount = rest.split(/[，,、；;+＋。！？!?]+/).map(s => s.trim()).filter(s => s.length >= 2).length;
+    if (subCount >= 2) {
+      const rawIdx = String(rawText || '').search(/[：:]/);
+      const bodyRaw = rawIdx >= 0 ? String(rawText).slice(rawIdx + 1).trim() : rest;
+      return { prefixHeading: stripEdgePunct(m[1]), body: bodyRaw };
+    }
+    return { prefixHeading: '', body: rawText };
+  }
+
   /** 将分镜子句切分为 3~5 个清晰信息节点 */
   function splitToInfographicNodes(sceneText) {
-    const raw = String(sceneText || '').trim();
+    const { body } = extractPrefixHeading(sceneText);
+    const raw = String(body || '').trim();
     const clean = cleanPure(raw);
     if (!clean) return [{ title: '核心要点', desc: '' }];
 
@@ -721,20 +748,21 @@ window.MCP = window.MCP || {};
 
     while (i < list.length) {
       const sc = list[i];
+      const { prefixHeading } = extractPrefixHeading(sc.text);
       const nodes = splitToInfographicNodes(sc.text);
       const prevOverride = existingSlides && existingSlides[slideNum];
 
       if (nodes.length >= 3) {
-        // 长句/多要点分镜：本镜独占一页导图，镜头播放期间金色聚焦框依次滑过本镜所有节点！
-        const autoLayout = nodes.length === 4 ? 'grid-flow'
-          : (nodes.length === 5 ? (slideNum % 2 === 1 ? 'checklist' : 'steps') : layoutCycle[slideNum % layoutCycle.length]);
+        // 长句/多要点分镜：本镜独占一页导图，镜头播放期间聚焦框依次滑过本镜所有节点
+        const autoLayout = layoutCycle[slideNum % layoutCycle.length];
         const headingRaw = stripEdgePunct(
           cleanPure(sc.text).replace(/^(然后|接着|并且|同时|所有人都?|在此基础上?)/, '')
         );
-        const firstPhrase = stripEdgePunct(headingRaw.split(/[，,、。！？!?;；]/)[0]);
-        const headingSeed = firstPhrase.length >= 3 && firstPhrase.length <= 10
-          ? firstPhrase
-          : stripEdgePunct(headingRaw.slice(0, 8));
+        const firstPhrase = stripEdgePunct(headingRaw.split(/[，,、。！？!?;；：:]/)[0]);
+        const headingSeed = prefixHeading ||
+          (firstPhrase.length >= 2 && firstPhrase.length <= 10
+            ? firstPhrase
+            : stripEdgePunct(headingRaw.slice(0, 8)));
         const heading = (prevOverride && prevOverride.customHeading) ||
           headingSeed ||
           `核心拆解 ${slideNum + 1}`;
@@ -742,7 +770,7 @@ window.MCP = window.MCP || {};
         slides.push({
           id: 'slide_' + slideNum,
           sceneIndices: [i],
-          mode: 'intra-scene', // 节点在单镜内随进度依次高亮
+          mode: 'intra-scene',
           layout: (prevOverride && prevOverride.layout) || autoLayout,
           heading,
           items: nodes
@@ -750,7 +778,7 @@ window.MCP = window.MCP || {};
         i += 1;
         slideNum += 1;
       } else {
-        // 短句分镜：合并 2~4 个相邻短句为一页完整导图，每切一镜金色聚焦框切到对应卡片！
+        // 短句分镜：合并 2~4 个相邻短句为一页完整导图，每切一镜聚焦框切到对应卡片
         const groupIndices = [];
         const groupItems = [];
         while (i < list.length && groupItems.length < 4) {
@@ -766,7 +794,9 @@ window.MCP = window.MCP || {};
           i += 1;
         }
         const autoLayout = layoutCycle[slideNum % layoutCycle.length];
-        const firstClean = stripEdgePunct(cleanPure(list[groupIndices[0]].text).split(/[，,、。！？!?;；]/)[0]).slice(0, 8);
+        const firstInfo = extractPrefixHeading(list[groupIndices[0]].text);
+        const firstClause = stripEdgePunct(cleanPure(list[groupIndices[0]].text).split(/[，,、。！？!?;；：:]/)[0]);
+        const firstClean = firstInfo.prefixHeading || (firstClause.length <= 10 ? firstClause : firstClause.slice(0, 8));
         const heading = (prevOverride && prevOverride.customHeading) || firstClean || `核心要点 ${slideNum + 1}`;
         slides.push({
           id: 'slide_' + slideNum,
@@ -810,10 +840,13 @@ window.MCP = window.MCP || {};
         const lastSl = g[g.length - 1];
         const lastIdx = lastSl.sceneIndices[lastSl.sceneIndices.length - 1];
         const cleanNoPunct = s => String(s || '').replace(/[，,、。！？!?;；:："'“”\s]/g, '');
-        const shortA = cleanNoPunct(g[0].heading).slice(0, 4);
-        const shortB = g.length > 1 ? cleanNoPunct(g[g.length - 1].heading).slice(0, 4) : '';
+        const fullA = cleanNoPunct(g[0].heading);
+        const fullB = g.length > 1 ? cleanNoPunct(g[g.length - 1].heading) : '';
+        const label = fullB && fullB !== fullA && (fullA.length + fullB.length <= 12)
+          ? `${fullA} · ${fullB}`
+          : (fullA.length <= 8 ? fullA : fullA.slice(0, 7)) || `章节 ${idx + 1}`;
         chapters.push({
-          label: shortB && shortB !== shortA ? `${shortA} · ${shortB}` : (cleanNoPunct(g[0].heading).slice(0, 8) || `章节 ${idx + 1}`),
+          label,
           startSec: sceneTimes[firstIdx].start,
           endSec: sceneTimes[lastIdx].end
         });

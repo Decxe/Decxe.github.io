@@ -239,8 +239,21 @@ window.MCP = window.MCP || {};
       ctx.fillRect(0, 0, W, H);
     });
 
-    if (theme.id === 'emerald-board') {
-      // 样片同款：深墨绿底上的精致大尺度几何轨道弧线与微妙网格
+    if (theme.id === 'ivory-board') {
+      // 高级浅色建筑纸感导图板：极淡点阵 + 优雅椭圆几何轨线
+      ctx.save();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.045)';
+      ctx.lineWidth = Math.max(1, minDim * 0.0016);
+      const cx = W * 0.5;
+      const cy = H * 0.44;
+      for (let i = 1; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, W * (0.28 + i * 0.14), H * (0.14 + i * 0.075), -0.18 + Math.sin(t * 0.1 + i) * 0.03, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (theme.id === 'emerald-board' || theme.id === 'slate-board') {
+      // 经典深墨绿 / 静谧石板导图板：大尺度几何轨道弧线
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
       ctx.lineWidth = Math.max(1, minDim * 0.0018);
@@ -650,19 +663,27 @@ window.MCP = window.MCP || {};
       });
 
       const dividerY = headerTopY + titleLines.length * titleLineH + minDim * (isPortrait ? 0.042 : 0.025);
-      const divH = Math.max(3, Math.round(minDim * 0.005));
-      const rainbow = ctx.createLinearGradient(0, dividerY, W, dividerY);
-      rainbow.addColorStop(0, '#facc15');
-      rainbow.addColorStop(0.28, '#fb923c');
-      rainbow.addColorStop(0.55, '#f472b6');
-      rainbow.addColorStop(0.8, '#22d3ee');
-      rainbow.addColorStop(1, '#4ade80');
-      ctx.fillStyle = rainbow;
-      ctx.fillRect(0, dividerY, W, divH);
+      const divH = Math.max(2.5, Math.round(minDim * 0.0042));
+      const divGrad = ctx.createLinearGradient(0, dividerY, W, dividerY);
+      if (isLight) {
+        // 浅色画布采用高级克制的墨灰-松石青-暖金渐变细线
+        divGrad.addColorStop(0, 'rgba(15, 118, 110, 0.15)');
+        divGrad.addColorStop(0.28, '#0f766e');
+        divGrad.addColorStop(0.65, '#14171f');
+        divGrad.addColorStop(1, 'rgba(180, 83, 9, 0.35)');
+      } else {
+        divGrad.addColorStop(0, '#facc15');
+        divGrad.addColorStop(0.28, '#fb923c');
+        divGrad.addColorStop(0.55, '#f472b6');
+        divGrad.addColorStop(0.8, '#22d3ee');
+        divGrad.addColorStop(1, '#4ade80');
+      }
+      ctx.fillStyle = divGrad;
+      ctx.fillRect(isLight ? W * 0.08 : 0, dividerY, isLight ? W * 0.84 : W, divH);
       ctx.restore();
 
       // 2. 中部动态信息图主舞台区域
-      const chapterBarY = isPortrait ? H * 0.645 : H * 0.745;
+      const chapterBarY = isPortrait ? H * 0.645 : H * 0.72;
       const stageTop = dividerY + minDim * 0.032;
       const stageH = Math.max(120, chapterBarY - stageTop - minDim * 0.028);
 
@@ -671,12 +692,12 @@ window.MCP = window.MCP || {};
         const enter = options.staticPreview ? 1 : (0.78 + 0.22 * info.slideEnter);
         ctx.globalAlpha = enter;
 
-        // 信息图分节副标题（醒目亮黄色）
+        // 信息图分节副标题（浅色模式用高级松石青，深色模式用亮黄）
         const secFont = Math.round(minDim * (isPortrait ? 0.04 : 0.034));
         ctx.font = `800 ${secFont}px "PingFang SC","Microsoft YaHei",sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillStyle = isLight ? '#047857' : '#facc15';
+        ctx.fillStyle = isLight ? (theme.accent || '#0f766e') : '#facc15';
         ctx.fillText(slide.heading || '', W / 2, stageTop);
 
         const bodyTop = stageTop + secFont * 1.55;
@@ -697,17 +718,17 @@ window.MCP = window.MCP || {};
         ctx.restore();
       }
 
-      // 3. 中下部章节进度条（样片同款「出场与造型 | 动作与特写」）
+      // 3. 中下部章节进度条
       this._drawChapterProgressBar(ctx, deck.chapters, globalTime, W, chapterBarY, minDim, isLight);
 
-      // 4. 底部同步字幕（清晰居中在章节条下方）
+      // 4. 底部同步字幕（清晰居中在章节条下方，横竖屏均零重叠）
       if (loc.scene && loc.scene.text) {
-        const subCenterY = isPortrait ? H * 0.74 : H * 0.875;
-        this._drawInfographicSubtitle(ctx, state, loc.scene.text, loc.progress, loc.localTime, W, subCenterY, minDim, isLight, options);
+        const subCenterY = isPortrait ? H * 0.745 : H * 0.86;
+        this._drawInfographicSubtitle(ctx, state, theme, loc.scene.text, loc.progress, loc.localTime, W, subCenterY, minDim, isLight, options);
       }
 
-      // 5. 可选微弱声波装饰（位于最底部）
-      if (state.showWaveform) {
+      // 5. 可选微弱声波装饰（竖屏位于底部留白区，横屏自动隐藏避免与双行字幕拥挤）
+      if (state.showWaveform && isPortrait) {
         this._drawWaveform(ctx, theme, isLight, W, H, minDim, globalTime, 'bottom');
       }
     }
@@ -736,7 +757,7 @@ window.MCP = window.MCP || {};
 
       // 绘制卡片之间的流程连接箭头线
       ctx.save();
-      ctx.strokeStyle = isLight ? 'rgba(5,150,105,0.45)' : 'rgba(250, 204, 21, 0.55)';
+      ctx.strokeStyle = isLight ? 'rgba(15, 118, 110, 0.38)' : 'rgba(250, 204, 21, 0.55)';
       ctx.lineWidth = Math.max(2, minDim * 0.003);
       for (let i = 0; i < rects.length - 1; i++) {
         const a = rects[i];
@@ -785,15 +806,22 @@ window.MCP = window.MCP || {};
         const hw = r.w / 2;
         const hh = r.h / 2;
         roundRectPath(ctx, -hw, -hh, r.w, r.h, minDim * 0.022);
+        if (isLight) {
+          ctx.shadowColor = isActive ? 'rgba(15, 118, 110, 0.14)' : 'rgba(15, 23, 42, 0.06)';
+          ctx.shadowBlur = isActive ? 16 : 8;
+          ctx.shadowOffsetY = 3;
+        }
         ctx.fillStyle = isActive
-          ? (isLight ? 'rgba(5, 150, 105, 0.14)' : 'rgba(250, 204, 21, 0.15)')
-          : (isLight ? 'rgba(255, 255, 255, 0.65)' : 'rgba(255, 255, 255, 0.05)');
+          ? (isLight ? '#eef7f6' : 'rgba(250, 204, 21, 0.15)')
+          : (isLight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.05)');
         ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
 
-        ctx.lineWidth = isActive ? Math.max(3, minDim * 0.0048) : Math.max(1, minDim * 0.0018);
+        ctx.lineWidth = isActive ? Math.max(2.6, minDim * 0.0042) : Math.max(1, minDim * 0.0018);
         ctx.strokeStyle = isActive
-          ? (isLight ? '#059669' : '#facc15')
-          : (isLight ? 'rgba(24,24,27,0.14)' : 'rgba(255, 255, 255, 0.16)');
+          ? (isLight ? '#0f766e' : '#facc15')
+          : (isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255, 255, 255, 0.16)');
         if (isActive && !isLight) {
           ctx.shadowColor = 'rgba(250, 204, 21, 0.55)';
           ctx.shadowBlur = 18;
@@ -808,7 +836,7 @@ window.MCP = window.MCP || {};
         ctx.textBaseline = 'middle';
 
         ctx.font = `800 ${tFs}px "PingFang SC","Microsoft YaHei",sans-serif`;
-        ctx.fillStyle = isActive ? (isLight ? '#047857' : '#fef08a') : (isLight ? '#18181b' : '#ffffff');
+        ctx.fillStyle = isActive ? (isLight ? '#0f766e' : '#fef08a') : (isLight ? '#14171f' : '#ffffff');
         const hasDesc = !!(item.desc && item.desc !== item.title);
         ctx.fillText(item.title, 0, hasDesc ? -r.h * 0.17 : 0);
 
@@ -846,19 +874,23 @@ window.MCP = window.MCP || {};
 
         roundRectPath(ctx, itemX, ry, itemW, rowH, rowH * 0.28);
         ctx.fillStyle = isActive
-          ? (isLight ? 'rgba(5, 150, 105, 0.14)' : 'rgba(250, 204, 21, 0.14)')
-          : (isLight ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.04)');
+          ? (isLight ? '#eef7f6' : 'rgba(250, 204, 21, 0.14)')
+          : (isLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(255, 255, 255, 0.04)');
         ctx.fill();
 
         if (isActive) {
           ctx.lineWidth = Math.max(2.5, minDim * 0.0042);
-          ctx.strokeStyle = isLight ? '#059669' : '#facc15';
+          ctx.strokeStyle = isLight ? '#0f766e' : '#facc15';
           if (!isLight) {
             ctx.shadowColor = 'rgba(250, 204, 21, 0.48)';
             ctx.shadowBlur = 14;
           }
           ctx.stroke();
           ctx.shadowBlur = 0;
+        } else if (isLight) {
+          ctx.lineWidth = Math.max(1, minDim * 0.0016);
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.08)';
+          ctx.stroke();
         }
 
         // 左侧圆章对勾
@@ -872,7 +904,7 @@ window.MCP = window.MCP || {};
         ctx.font = `${isActive ? 800 : 700} ${fs}px "PingFang SC","Microsoft YaHei",sans-serif`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = isActive ? (isLight ? '#047857' : '#fef08a') : (isLight ? '#18181b' : '#ffffff');
+        ctx.fillStyle = isActive ? (isLight ? '#0f766e' : '#fef08a') : (isLight ? '#14171f' : '#ffffff');
         const label = item.desc && item.desc.length <= 14 ? item.desc : item.title;
         ctx.fillText(label, iconCx + iconR + minDim * 0.028, iconCy + 1);
         ctx.restore();
@@ -896,14 +928,14 @@ window.MCP = window.MCP || {};
         ctx.save();
         roundRectPath(ctx, cx, cy + lift, cardW, cardH, minDim * 0.022);
         ctx.fillStyle = isActive
-          ? (isLight ? 'rgba(5, 150, 105, 0.14)' : 'rgba(250, 204, 21, 0.15)')
-          : (isLight ? 'rgba(255, 255, 255, 0.65)' : 'rgba(255, 255, 255, 0.06)');
+          ? (isLight ? '#eef7f6' : 'rgba(250, 204, 21, 0.15)')
+          : (isLight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.06)');
         ctx.fill();
 
-        ctx.lineWidth = isActive ? Math.max(2.8, minDim * 0.0044) : Math.max(1, minDim * 0.0018);
+        ctx.lineWidth = isActive ? Math.max(2.6, minDim * 0.0042) : Math.max(1, minDim * 0.0018);
         ctx.strokeStyle = isActive
-          ? (isLight ? '#059669' : '#facc15')
-          : (isLight ? 'rgba(24,24,27,0.16)' : 'rgba(255, 255, 255, 0.18)');
+          ? (isLight ? '#0f766e' : '#facc15')
+          : (isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255, 255, 255, 0.18)');
         if (isActive && !isLight) {
           ctx.shadowColor = 'rgba(250, 204, 21, 0.5)';
           ctx.shadowBlur = 16;
@@ -917,7 +949,7 @@ window.MCP = window.MCP || {};
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.font = `800 ${tFs}px "PingFang SC","Microsoft YaHei",sans-serif`;
-        ctx.fillStyle = isActive ? (isLight ? '#047857' : '#fef08a') : (isLight ? '#18181b' : '#ffffff');
+        ctx.fillStyle = isActive ? (isLight ? '#0f766e' : '#fef08a') : (isLight ? '#14171f' : '#ffffff');
         const tLines = wrapPlainText(ctx, item.title, cardW * 0.84, 2);
         const titleStartY = cy + lift + cardH * 0.16;
         tLines.forEach((tl, ti) => {
@@ -928,7 +960,7 @@ window.MCP = window.MCP || {};
         const desc = item.desc && item.desc !== item.title ? item.desc : '';
         if (desc) {
           ctx.font = `500 ${dFs}px "PingFang SC","Microsoft YaHei",sans-serif`;
-          ctx.fillStyle = isLight ? 'rgba(24,24,27,0.68)' : 'rgba(255, 255, 255, 0.78)';
+          ctx.fillStyle = isLight ? 'rgba(20, 23, 31, 0.65)' : 'rgba(255, 255, 255, 0.78)';
           const dLines = wrapPlainText(ctx, desc, cardW * 0.84, 3);
           const descY = titleStartY + tLines.length * (tFs * 1.25) + cardH * 0.07;
           dLines.forEach((dl, di) => {
@@ -941,7 +973,9 @@ window.MCP = window.MCP || {};
         const dotY = cy + lift + cardH - cardH * 0.1;
         for (let d = 0; d < count; d++) {
           const dx = cx + cardW / 2 + (d - (count - 1) / 2) * (dotR * 3.2);
-          ctx.fillStyle = d === idx ? (isLight ? '#059669' : '#facc15') : 'rgba(255,255,255,0.22)';
+          ctx.fillStyle = d === idx
+            ? (isLight ? '#0f766e' : '#facc15')
+            : (isLight ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255,255,255,0.22)');
           ctx.beginPath();
           ctx.arc(dx, dotY, dotR, 0, Math.PI * 2);
           ctx.fill();
@@ -949,7 +983,7 @@ window.MCP = window.MCP || {};
 
         // 卡片间向右小箭头
         if (idx < count - 1) {
-          ctx.fillStyle = isLight ? 'rgba(5,150,105,0.45)' : 'rgba(250, 204, 21, 0.55)';
+          ctx.fillStyle = isLight ? 'rgba(15, 118, 110, 0.45)' : 'rgba(250, 204, 21, 0.55)';
           const ax = cx + cardW + gap / 2;
           const ay = cy + cardH / 2;
           ctx.beginPath();
@@ -989,21 +1023,21 @@ window.MCP = window.MCP || {};
         const ctrlX = (hubX + hubR + rightX) / 2;
         ctx.bezierCurveTo(ctrlX, hubY, ctrlX, targetY, rightX - 6, targetY);
         ctx.strokeStyle = isActive
-          ? (isLight ? '#059669' : '#facc15')
-          : (isLight ? 'rgba(24,24,27,0.18)' : 'rgba(255, 255, 255, 0.22)');
+          ? (isLight ? '#0f766e' : '#facc15')
+          : (isLight ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.22)');
         ctx.lineWidth = isActive ? Math.max(3, minDim * 0.0045) : Math.max(1.5, minDim * 0.0022);
         ctx.stroke();
         ctx.restore();
       });
 
-      // 2. 左侧发光中心圆 Hub
+      // 2. 左侧中心圆 Hub
       ctx.save();
       ctx.beginPath();
       ctx.arc(hubX, hubY, hubR, 0, Math.PI * 2);
-      ctx.fillStyle = isLight ? 'rgba(5, 150, 105, 0.14)' : 'rgba(250, 204, 21, 0.14)';
+      ctx.fillStyle = isLight ? '#eef7f6' : 'rgba(250, 204, 21, 0.14)';
       ctx.fill();
-      ctx.lineWidth = Math.max(3, minDim * 0.0046);
-      ctx.strokeStyle = isLight ? '#059669' : '#facc15';
+      ctx.lineWidth = Math.max(2.6, minDim * 0.0042);
+      ctx.strokeStyle = isLight ? '#0f766e' : '#facc15';
       if (!isLight) {
         ctx.shadowColor = 'rgba(250, 204, 21, 0.45)';
         ctx.shadowBlur = 18;
@@ -1015,7 +1049,7 @@ window.MCP = window.MCP || {};
       ctx.font = `800 ${hubFs}px "PingFang SC","Microsoft YaHei",sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = isLight ? '#047857' : '#fef08a';
+      ctx.fillStyle = isLight ? '#0f766e' : '#fef08a';
       const hLines = wrapPlainText(ctx, heading || '核心亮点', hubR * 1.65, 2);
       hLines.forEach((hl, hi) => {
         const ly = hubY + (hi - (hLines.length - 1) / 2) * (hubFs * 1.25);
@@ -1031,19 +1065,23 @@ window.MCP = window.MCP || {};
         ctx.save();
         roundRectPath(ctx, rightX, ry, rightW, rowH, rowH * 0.26);
         ctx.fillStyle = isActive
-          ? (isLight ? 'rgba(5, 150, 105, 0.14)' : 'rgba(250, 204, 21, 0.15)')
-          : (isLight ? 'rgba(255, 255, 255, 0.62)' : 'rgba(255, 255, 255, 0.05)');
+          ? (isLight ? '#eef7f6' : 'rgba(250, 204, 21, 0.15)')
+          : (isLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(255, 255, 255, 0.05)');
         ctx.fill();
 
         if (isActive) {
           ctx.lineWidth = Math.max(2.5, minDim * 0.0042);
-          ctx.strokeStyle = isLight ? '#059669' : '#facc15';
+          ctx.strokeStyle = isLight ? '#0f766e' : '#facc15';
           if (!isLight) {
             ctx.shadowColor = 'rgba(250, 204, 21, 0.48)';
             ctx.shadowBlur = 14;
           }
           ctx.stroke();
           ctx.shadowBlur = 0;
+        } else if (isLight) {
+          ctx.lineWidth = Math.max(1, minDim * 0.0016);
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.08)';
+          ctx.stroke();
         }
 
         const iconR = rowH * 0.31;
@@ -1058,7 +1096,7 @@ window.MCP = window.MCP || {};
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.font = `800 ${tFs}px "PingFang SC","Microsoft YaHei",sans-serif`;
-        ctx.fillStyle = isActive ? (isLight ? '#047857' : '#fef08a') : (isLight ? '#18181b' : '#ffffff');
+        ctx.fillStyle = isActive ? (isLight ? '#0f766e' : '#fef08a') : (isLight ? '#14171f' : '#ffffff');
 
         const hasDesc = !!(item.desc && item.desc !== item.title);
         ctx.fillText(item.title, textX, hasDesc ? ry + rowH * 0.34 : iconCy);
@@ -1089,15 +1127,15 @@ window.MCP = window.MCP || {};
         const isCurrent = globalTime >= ch.startSec && globalTime <= ch.endSec + 0.02;
 
         // 章节背景条
-        ctx.fillStyle = isLight ? 'rgba(24,24,27,0.08)' : 'rgba(255, 255, 255, 0.08)';
+        ctx.fillStyle = isLight ? 'rgba(15, 23, 42, 0.06)' : 'rgba(255, 255, 255, 0.08)';
         ctx.fillRect(sx, y, segW, barH);
 
-        // 金色进度填充
+        // 进度填充
         if (prog > 0) {
-          ctx.fillStyle = isLight ? 'rgba(5, 150, 105, 0.25)' : 'rgba(250, 204, 21, 0.26)';
+          ctx.fillStyle = isLight ? 'rgba(15, 118, 110, 0.14)' : 'rgba(250, 204, 21, 0.26)';
           ctx.fillRect(sx, y, segW * prog, barH);
           // 顶部高亮细进度线
-          ctx.fillStyle = isLight ? '#059669' : '#facc15';
+          ctx.fillStyle = isLight ? '#0f766e' : '#facc15';
           ctx.fillRect(sx, y, segW * prog, Math.max(3, barH * 0.1));
         }
 
@@ -1105,19 +1143,19 @@ window.MCP = window.MCP || {};
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = isCurrent
-          ? (isLight ? '#047857' : '#fef08a')
-          : (isLight ? 'rgba(24,24,27,0.58)' : 'rgba(255, 255, 255, 0.65)');
+          ? (isLight ? '#0f766e' : '#fef08a')
+          : (isLight ? 'rgba(20, 23, 31, 0.56)' : 'rgba(255, 255, 255, 0.65)');
         ctx.fillText(ch.label, sx + segW / 2, y + barH / 2 + 1);
       });
       ctx.restore();
     }
 
     /** 导图模式底部清晰同步字幕 */
-    _drawInfographicSubtitle(ctx, state, rawText, sceneProgress, localTime, W, centerY, minDim, isLight, options) {
+    _drawInfographicSubtitle(ctx, state, theme, rawText, sceneProgress, localTime, W, centerY, minDim, isLight, options) {
       ctx.save();
       const scalePct = (state.fontSizePct || 100) / 100;
       const basePx = Math.round(minDim * 0.044 * scalePct);
-      const boldPx = Math.round(basePx * 1.08);
+      const boldPx = Math.round(basePx * 1.06);
       const baseFont = `700 ${basePx}px "PingFang SC","Microsoft YaHei",sans-serif`;
       const boldFont = `800 ${boldPx}px "PingFang SC","Microsoft YaHei",sans-serif`;
 
@@ -1149,8 +1187,8 @@ window.MCP = window.MCP || {};
             ctx.strokeText(ch.token, cx, y);
           }
           ctx.fillStyle = ch.highlight
-            ? (isLight ? '#dc2626' : '#fde047')
-            : (isLight ? '#18181b' : '#ffffff');
+            ? (isLight ? (theme && theme.highlight ? theme.highlight : '#0f766e') : (theme && theme.highlight ? theme.highlight : '#fde047'))
+            : (isLight ? '#14171f' : '#ffffff');
           ctx.fillText(ch.token, cx, y);
           cx += ch.w;
         });
@@ -1762,6 +1800,17 @@ window.MCP = window.MCP || {};
         cursor += dur;
       });
       return blocks.join('\n');
+    }
+
+    /** 将指定时间帧渲染为真实高清 PNG DataURL（用于一键导出视频封面图） */
+    exportCoverPNG(state, globalTime = 0) {
+      const ratioObj = ns.TEMPLATES.ASPECT_RATIOS.find(r => r.id === state.ratio) || ns.TEMPLATES.ASPECT_RATIOS[0];
+      const [W, H] = ratioObj.dims[state.quality] || ratioObj.dims[720];
+      const off = document.createElement('canvas');
+      off.width = W;
+      off.height = H;
+      this.renderFrame(off, state, globalTime, { showSafeGuide: false, staticPreview: true });
+      return off.toDataURL('image/png');
     }
   }
 
