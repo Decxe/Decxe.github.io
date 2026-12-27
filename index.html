@@ -6,7 +6,7 @@
   <title>秒成片 · AI 文案一键生成视频工坊</title>
   <meta name="description" content="秒成片在线视频创作平台：支持动态信息图思维导图讲解、每句文案AI分镜自动生图、多风格配音音色、9:16/16:9/3:4/1:1画幅切换与一键导出高清MP4视频。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2307c160'/%3E%3Cstop offset='50%25' stop-color='%2306b6d4'/%3E%3Cstop offset='100%25' stop-color='%236366f1'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M25 20l20 12-20 12V20z' fill='%23fff'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/studio.css?v=20261227c" />
+  <link rel="stylesheet" href="css/studio.css?v=20261227d" />
 </head>
 <body>
   <div class="app-shell">
@@ -210,12 +210,13 @@
                 <span class="card-title">配音引擎模式</span>
               </div>
               <div class="segmented" id="tts-mode-segment">
-                <button class="seg-btn active" data-tts-mode="browser" type="button">内置免费音色</button>
-                <button class="seg-btn" data-tts-mode="cloud" type="button">AI 云端音色</button>
-                <button class="seg-btn" data-tts-mode="custom" type="button">自录/上传人声</button>
+                <button class="seg-btn active" data-tts-mode="browser" type="button">免费配音</button>
+                <button class="seg-btn" data-tts-mode="local-neural" type="button">本地AI真声</button>
+                <button class="seg-btn" data-tts-mode="cloud" type="button">云端API</button>
+                <button class="seg-btn" data-tts-mode="custom" type="button">自录/上传</button>
               </div>
               <p class="hint-block" id="tts-mode-hint">
-                内置引擎调用系统神经网络语音（Edge/Windows 晓晓、云希等）即时试听；如需免权限自动将AI人声直接写入导出视频，可切换「AI 云端音色」或「自录/上传人声」。
+                「免费配音」预览时使用系统语音零延迟试听，导出成片时默认自动调用本站内置的 19MB 免费中文神经网络语音直接写入 MP4！
               </p>
             </div>
 
@@ -539,22 +540,22 @@
         <div class="export-summary-grid" id="export-summary-grid"></div>
 
         <div id="export-browser-tts-box" class="callout callout-info mt-12">
-          <div class="callout-title">配音导出方式选择（当前为内置免费音色）</div>
+          <div class="callout-title">成片人声配音写入方式（默认已开启真实中文配音！）</div>
           <label class="radio-option">
-            <input type="radio" name="browserExportAudio" value="bgm-only" checked />
+            <input type="radio" name="browserExportAudio" value="local-neural" checked />
             <div>
-              <strong>极速免弹窗导出（画面特效 + 动态导图/AI图 + 同步字幕 + BGM）</strong>
-              <p>零权限弹窗，直接渲染高清视频文件，推荐快速出片。</p>
+              <strong>内置免费 AI 神经网络中文配音写入成片（推荐 · 真声朗读 + 配乐）</strong>
+              <p>免 API Key、免权限弹窗！由本站同源超轻量中文语音模型（仅 19MB，首次几秒加载后永久缓存）逐镜合成清晰人声，精准对齐时长直接混入 MP4。</p>
             </div>
           </label>
           <label class="radio-option">
-            <input type="radio" name="browserExportAudio" value="capture-tab" />
+            <input type="radio" name="browserExportAudio" value="bgm-only" />
             <div>
-              <strong>同步录制系统配音（包含浏览器 AI 语音朗读）</strong>
-              <p>点击开始后请在弹出框选择「当前标签页」并勾选「共享标签页音频」，即可将免费系统人声一起录进视频！</p>
+              <strong>极速纯画面 + 配乐导出（不含人声朗读）</strong>
+              <p>跳过人声合成，仅导出动态画面、同步字幕和免版权背景音乐，适合后期自行配音。</p>
             </div>
           </label>
-          <p class="callout-tip">提示：若在「AI 引擎」中填入云端 TTS 接口，或上传/录制配音，将自动无弹窗完美混入高清人声。</p>
+          <p class="callout-tip">提示：如网络无法直连模型下载，可在右上角「AI 引擎」填入国内直连的硅基流动 Key，或在「音色配乐」使用麦克风自录/上传人声。</p>
         </div>
 
         <div class="modal-actions">
@@ -701,10 +702,10 @@
   <!-- Toast 轻提示 -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/templates.js?v=20261227c"></script>
-  <script src="js/audio-engine.js?v=20261227c"></script>
-  <script src="js/ai-image-engine.js?v=20261227c"></script>
-  <script src="js/video-engine.js?v=20261227c"></script>
-  <script src="js/app.js?v=20261227c"></script>
+  <script src="js/templates.js?v=20261227d"></script>
+  <script src="js/audio-engine.js?v=20261227d"></script>
+  <script src="js/ai-image-engine.js?v=20261227d"></script>
+  <script src="js/video-engine.js?v=20261227d"></script>
+  <script src="js/app.js?v=20261227d"></script>
 </body>
 </html>
