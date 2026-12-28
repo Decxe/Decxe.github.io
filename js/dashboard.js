@@ -18,6 +18,7 @@
   let radarRaf = null;
   let lastData = null;
   let lastSeenLogId = 0;
+  let nextResetIso = '';
   let streamFilter = 'all';
   let streamQuery = '';
   const displayedNumbers = {};
@@ -86,6 +87,22 @@
     const pad = n => String(n).padStart(2, '0');
     $('cmd-clock').textContent = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
     $('cmd-date').textContent = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+    updateResetCountdown();
+  }
+
+  function updateResetCountdown() {
+    const el = $('quota-reset-countdown');
+    if (!el || !nextResetIso) return;
+    const ms = Date.parse(nextResetIso) - Date.now();
+    if (!Number.isFinite(ms) || ms <= 0) {
+      el.textContent = '即将重置';
+      return;
+    }
+    const totalSec = Math.floor(ms / 1000);
+    const hh = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+    const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+    const ss = String(totalSec % 60).padStart(2, '0');
+    el.textContent = `重置 ${hh}:${mm}:${ss}`;
   }
 
   function showAlert(msg) {
@@ -558,6 +575,148 @@
   }
 
   /* ========================================================================
+     实时额度舱：蚂蚁数科 Credit 弧形仪表盘 + 今日防刷配额条
+     ======================================================================== */
+  function drawCreditGauge(pct) {
+    const canvas = $('chart-credit-gauge');
+    if (!canvas) return;
+    const size = 116;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (canvas.width !== size * dpr || canvas.height !== size * dpr) {
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+
+    const cx = size / 2;
+    const cy = size / 2;
+    const r = 46;
+    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    const color = clamped < 10 ? '#fb7185' : (clamped < 30 ? '#f59e0b' : '#00ffa3');
+    const colorEnd = clamped < 10 ? '#f43f5e' : (clamped < 30 ? '#fbbf24' : '#00f0ff');
+
+    // 背景轨道
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+    ctx.lineWidth = 10;
+    ctx.stroke();
+
+    // 发光进度弧
+    const startAngle = -Math.PI / 2;
+    const endAngle = startAngle + (clamped / 100) * Math.PI * 2;
+    const grad = ctx.createLinearGradient(0, 0, size, size);
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, colorEnd);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, startAngle, endAngle);
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function renderQuota(quota, kpis) {
+    if (!quota) return;
+    const pct = Number(quota.remainingPct ?? 0);
+    const rem = Number(quota.remainingCredits ?? 0);
+    const total = Number(quota.totalCredits ?? 2000);
+    const stateCls = pct < 10 ? 'danger' : (pct < 30 ? 'warn' : '');
+    const stateLabel = pct < 10 ? '偏低预警' : (pct < 30 ? '注意余量' : '余额充裕');
+
+    drawCreditGauge(pct);
+    $('credit-plan-sub').textContent = `${quota.planName || 'Token Plan for Agent'} · 自动按次实时扣减`;
+    $('credit-pct').textContent = `${pct.toFixed(1)}%`;
+    const tagEl = $('credit-status-tag');
+    tagEl.textContent = stateLabel;
+    tagEl.className = 'credit-status-tag ' + stateCls;
+
+    const remEl = $('credit-remaining');
+    remEl.textContent = rem.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    remEl.className = 'credit-big-num ' + stateCls;
+    $('credit-total').textContent = total.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+
+    $('credit-est-img').textContent = `≈ ${Number(quota.estImagesLeft || 0).toLocaleString('zh-CN')} 张`;
+    $('credit-est-tts').textContent = `≈ ${Number(quota.estTtsLeft || 0).toLocaleString('zh-CN')} 段`;
+    $('credit-expiry').textContent = `${quota.expiresAt || '--'} · 剩 ${quota.daysUntilExpiry ?? '--'} 天`;
+
+    const ded = Number(quota.deductedSinceCalibration || 0);
+    const cc = quota.callsSinceCalibration || {};
+    const ccTotal = Number(cc.image || 0) + Number(cc.tts || 0) + Number(cc.script || 0);
+    $('credit-deducted').textContent = `-${ded.toFixed(2)} Cr · ${ccTotal} 次`;
+
+    $('credit-cal-note').textContent =
+      `最近校准：${formatBjTime(quota.calibratedAt, true)}（${quota.updatedBy || '控制台核对'}）· 蚂蚁数科开放接口暂不返回 Credit 余额，已按每次成功调用实时扣减，可随时点击「校准余额」`;
+
+    // 今日防刷配额
+    const d = quota.daily || {};
+    nextResetIso = d.nextResetIso || '';
+    updateResetCountdown();
+    $('quota-viewer-sub').textContent = `当前账号：${d.viewer || '创作者'} · 实时读取云端防刷上限`;
+
+    const imgLim = Math.max(1, Number(d.imageLimit || 10));
+    const imgUsed = Number(d.imageUsed || 0);
+    const imgRem = Number(d.imageRemaining ?? Math.max(0, imgLim - imgUsed));
+    const imgRemPct = Math.max(0, Math.min(100, Math.round((imgRem / imgLim) * 100)));
+    $('quota-img-text').textContent = `剩 ${imgRem} / ${imgLim} 张`;
+    $('quota-img-used').textContent = `已用 ${imgUsed} 张`;
+    const imgBar = $('quota-img-bar');
+    imgBar.style.width = `${imgRemPct}%`;
+    imgBar.className = 'quota-bar-fill ' + (imgRemPct <= 10 ? 'danger' : (imgRemPct <= 30 ? 'warn' : 'fill-cyan'));
+
+    const ttsLim = Math.max(1, Number(d.ttsLimit || 50));
+    const ttsUsed = Number(d.ttsUsed || 0);
+    const ttsRem = Number(d.ttsRemaining ?? Math.max(0, ttsLim - ttsUsed));
+    const ttsRemPct = Math.max(0, Math.min(100, Math.round((ttsRem / ttsLim) * 100)));
+    $('quota-tts-text').textContent = `剩 ${ttsRem} / ${ttsLim} 段`;
+    $('quota-tts-used').textContent = `已用 ${ttsUsed} 段`;
+    const ttsBar = $('quota-tts-bar');
+    ttsBar.style.width = `${ttsRemPct}%`;
+    ttsBar.className = 'quota-bar-fill ' + (ttsRemPct <= 10 ? 'danger' : (ttsRemPct <= 30 ? 'warn' : 'fill-indigo'));
+
+    $('quota-site-summary').textContent =
+      `全站今日消耗：生图 ${kpis.todayAiImages || 0} 张 · 配音 ${kpis.todayAiTts || 0} 段 · 预估 ${Number(quota.todayEstimatedCredits || 0).toFixed(2)} Credit`;
+
+    // Supabase 免费版水位 & 单价系数
+    const sb = quota.supabase || {};
+    const mauUsed = Number(sb.mauUsed ?? kpis.totalRegistered ?? 0);
+    const mauLim = Number(sb.mauLimit || 50000);
+    $('infra-mau-text').textContent = `${mauUsed.toLocaleString('zh-CN')} / ${mauLim.toLocaleString('zh-CN')} MAU`;
+    $('infra-mau-bar').style.width = `${Math.max(2, Math.min(100, (mauUsed / mauLim) * 100))}%`;
+    $('infra-week-ai').textContent = `生图 ${kpis.weekAiImages || 0} 张 · 配音 ${kpis.weekAiTts || 0} 段`;
+
+    const u = quota.unitCosts || {};
+    $('infra-unit-costs').textContent = `图 ${u.image ?? 20} · 音 ${u.tts ?? 0.38} · 稿 ${u.script ?? 0.3} Cr`;
+
+    // 在顶部 KPI 副标题同步展示 Credit 余量速览
+    $('kpi-ai-sub').textContent = `生图 ${kpis.todayAiImages || 0} · 配音 ${kpis.todayAiTts || 0} · 剩 ${Math.round(rem).toLocaleString('zh-CN')} Cr`;
+  }
+
+  function openCalibrateModal() {
+    const q = (lastData && lastData.quota) || {};
+    const u = q.unitCosts || {};
+    $('cal-remaining').value = q.remainingCredits !== undefined ? Number(q.remainingCredits).toFixed(2) : '1847.30';
+    $('cal-total').value = q.totalCredits !== undefined ? String(q.totalCredits) : '2000';
+    $('cal-expires').value = q.expiresAt || '2027-01-20';
+    $('cal-cost-img').value = u.image !== undefined ? String(u.image) : '20';
+    $('cal-cost-tts').value = u.tts !== undefined ? String(u.tts) : '0.38';
+    $('cal-cost-script').value = u.script !== undefined ? String(u.script) : '0.3';
+    $('cal-error').classList.add('hidden');
+    $('quota-cal-modal').classList.remove('hidden');
+  }
+
+  function closeCalibrateModal() {
+    $('quota-cal-modal').classList.add('hidden');
+  }
+
+  /* ========================================================================
      渲染全部大屏数据
      ======================================================================== */
   function renderDashboard(data) {
@@ -598,6 +757,8 @@
     const aiTotal = (k.todayAiImages || 0) + (k.todayAiTts || 0);
     animateNumber('kpi-ai', aiTotal);
     $('kpi-ai-sub').textContent = `生图 ${k.todayAiImages || 0} 张 · 配音 ${k.todayAiTts || 0} 段`;
+
+    if (data.quota) renderQuota(data.quota, k);
 
     animateNumber('kpi-projects', k.totalProjects);
     $('kpi-projects-sub').textContent = `今日导出成片: ${k.todayExports || 0} 次`;
@@ -799,6 +960,67 @@
         document.querySelectorAll('#stream-filters .f-pill').forEach(b => b.classList.toggle('active', b === btn));
         renderStreamTable();
       });
+    });
+
+    $('btn-open-calibrate').addEventListener('click', openCalibrateModal);
+    $('btn-cal-close').addEventListener('click', closeCalibrateModal);
+    $('btn-cal-cancel').addEventListener('click', closeCalibrateModal);
+    $('quota-cal-modal').addEventListener('click', e => {
+      if (e.target === $('quota-cal-modal')) closeCalibrateModal();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !$('quota-cal-modal').classList.contains('hidden')) {
+        closeCalibrateModal();
+      }
+    });
+
+    $('quota-cal-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const errEl = $('cal-error');
+      const submitBtn = $('btn-cal-submit');
+      errEl.classList.add('hidden');
+
+      const remainingCredits = Number($('cal-remaining').value);
+      const totalCredits = Number($('cal-total').value);
+      const expiresAt = $('cal-expires').value.trim();
+
+      if (!Number.isFinite(totalCredits) || totalCredits < 1) {
+        errEl.textContent = '请填写有效的套餐总 Credit';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (!Number.isFinite(remainingCredits) || remainingCredits < 0 || remainingCredits > totalCredits) {
+        errEl.textContent = '剩余 Credit 必须在 0 与套餐总额度之间';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)) {
+        errEl.textContent = '请选择有效的到期日期';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = '同步中...';
+      try {
+        await cloud.invokeAnalytics({
+          action: 'calibrate_quota',
+          remainingCredits,
+          totalCredits,
+          expiresAt,
+          costImage: $('cal-cost-img').value,
+          costTts: $('cal-cost-tts').value,
+          costScript: $('cal-cost-script').value
+        }, { requireAuth: true });
+        closeCalibrateModal();
+        await fetchDashboard();
+      } catch (err) {
+        errEl.textContent = (err && err.message) || '校准保存失败';
+        errEl.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '保存并同步余额';
+      }
     });
 
     $('stream-search').addEventListener('input', e => {
