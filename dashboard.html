@@ -6,7 +6,7 @@
   <title>絮帧 · 全域实时数据态势大屏</title>
   <meta name="description" content="絮帧实时访客、在线人数、真实 IP 地理分布、注册趋势、AI 消耗与安全监测可视化指挥中心。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23040814'/%3E%3Crect x='6' y='6' width='52' height='52' rx='12' fill='none' stroke='%2300f0ff' stroke-width='2.5' stroke-opacity='0.6'/%3E%3Cpath d='M14 42L25 31L33 37L48 20' fill='none' stroke='%2300ffa3' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='48' cy='20' r='4' fill='%2300f0ff'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/dashboard.css?v=20261228h" />
+  <link rel="stylesheet" href="css/dashboard.css?v=20261228i" />
 </head>
 <body>
   <!-- 深空网格 + 扫描线环境背景层 -->
@@ -187,7 +187,143 @@
       </div>
     </section>
 
-    <!-- 第二排：核心三栏实时态势区 -->
+    <!-- 第二排：实时额度与算力监控舱 -->
+    <section class="quota-grid" aria-label="实时额度与算力监控">
+      <!-- Q1：蚂蚁数科 Token Plan · Credit 实时余额 -->
+      <article class="panel hud-box panel-credit">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">蚂蚁数科 Token Plan · 实时余额</h2>
+            <div id="credit-plan-sub" class="panel-sub">Token Plan for Agent · 自动按次实时扣减</div>
+          </div>
+          <div class="panel-actions">
+            <button id="btn-open-calibrate" class="mini-hud-btn mini-hud-btn-accent" type="button" title="同步控制台最新 Credit 余额">校准余额</button>
+            <a href="https://maas.antdigital.com/console/token-plan-agent" target="_blank" rel="noopener noreferrer" class="mini-hud-btn" title="打开蚂蚁数科控制台查看账单">控制台 ↗</a>
+          </div>
+        </div>
+        <div class="credit-body">
+          <div class="credit-gauge-wrap">
+            <canvas id="chart-credit-gauge"></canvas>
+            <div class="credit-gauge-center">
+              <div id="credit-pct" class="credit-pct">--%</div>
+              <div id="credit-status-tag" class="credit-status-tag">检测中</div>
+            </div>
+          </div>
+          <div class="credit-info">
+            <div class="credit-big-row">
+              <span id="credit-remaining" class="credit-big-num">--</span>
+              <span class="credit-big-den">/ <span id="credit-total">2,000</span> Credit</span>
+            </div>
+            <div class="credit-stats">
+              <div class="credit-stat-item">
+                <span class="cs-lbl">预计可生图</span>
+                <strong id="credit-est-img" class="cs-val mono">≈ -- 张</strong>
+              </div>
+              <div class="credit-stat-item">
+                <span class="cs-lbl">预计可配音</span>
+                <strong id="credit-est-tts" class="cs-val mono">≈ -- 段</strong>
+              </div>
+              <div class="credit-stat-item">
+                <span class="cs-lbl">套餐到期</span>
+                <strong id="credit-expiry" class="cs-val mono">--</strong>
+              </div>
+              <div class="credit-stat-item">
+                <span class="cs-lbl">校准后实扣</span>
+                <strong id="credit-deducted" class="cs-val mono">-0.00 Cr</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="credit-cal-note" class="credit-cal-note">
+          蚂蚁数科开放接口暂不返回 Credit 余额 · 已启用基准 + 按次流水实时估算，可随时一键校准
+        </div>
+      </article>
+
+      <!-- Q2：今日防刷配额实时余量 -->
+      <article class="panel hud-box panel-daily-quota">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">当前账号今日配额</h2>
+            <div id="quota-viewer-sub" class="panel-sub">实时读取云端防刷上限与剩余次数</div>
+          </div>
+          <span id="quota-reset-countdown" class="panel-badge badge-emerald">重置 --:--:--</span>
+        </div>
+
+        <div class="quota-meters">
+          <div class="quota-meter">
+            <div class="qm-top">
+              <span class="qm-label">云端 AI 生图</span>
+              <strong id="quota-img-text" class="qm-val mono">剩 -- / 10 张</strong>
+            </div>
+            <div class="quota-bar-track">
+              <div id="quota-img-bar" class="quota-bar-fill fill-cyan" style="width: 100%"></div>
+            </div>
+            <div class="qm-foot">
+              <span id="quota-img-used">已用 0 张</span>
+              <span>每日 UTC 00:00（北京时间 08:00）自动重置</span>
+            </div>
+          </div>
+
+          <div class="quota-meter">
+            <div class="qm-top">
+              <span class="qm-label">云端 AI 配音</span>
+              <strong id="quota-tts-text" class="qm-val mono">剩 -- / 50 段</strong>
+            </div>
+            <div class="quota-bar-track">
+              <div id="quota-tts-bar" class="quota-bar-fill fill-indigo" style="width: 100%"></div>
+            </div>
+            <div class="qm-foot">
+              <span id="quota-tts-used">已用 0 段</span>
+              <span>按自然段实时计量</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="quota-site-summary" class="quota-site-summary mono">
+          全站今日消耗：生图 0 张 · 配音 0 段 · 预估 0.00 Credit
+        </div>
+      </article>
+
+      <!-- Q3：云端底座与消耗标准 -->
+      <article class="panel hud-box panel-infra-quota">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">云端底座与消耗标准</h2>
+            <div class="panel-sub">Supabase 免费版水位与安全隔离状态</div>
+          </div>
+          <span class="panel-badge">PROTECTED</span>
+        </div>
+
+        <div class="infra-list">
+          <div class="infra-item">
+            <div class="infra-top">
+              <span class="infra-lbl">Supabase 免费用户额度</span>
+              <strong id="infra-mau-text" class="mono">0 / 50,000</strong>
+            </div>
+            <div class="quota-bar-track track-sm">
+              <div id="infra-mau-bar" class="quota-bar-fill fill-emerald" style="width: 2%"></div>
+            </div>
+          </div>
+
+          <div class="infra-kv">
+            <span class="infra-lbl">近 7 日 AI 总消耗</span>
+            <strong id="infra-week-ai" class="mono">生图 0 张 · 配音 0 段</strong>
+          </div>
+
+          <div class="infra-kv">
+            <span class="infra-lbl">单次扣费系数</span>
+            <strong id="infra-unit-costs" class="mono">图 20 · 音 0.38 · 稿 0.3 Cr</strong>
+          </div>
+
+          <div class="infra-kv">
+            <span class="infra-lbl">安全门禁状态</span>
+            <strong class="infra-safe">新注册已锁 · Key 服务端隔离</strong>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- 第三排：核心三栏实时态势区 -->
     <section class="main-grid">
       <!-- 板块 A：24 小时实时流量 & 互动事件曲线 -->
       <article class="panel hud-box">
@@ -346,9 +482,65 @@
     </footer>
   </div>
 
-  <script src="js/cloud-config.js?v=20261228h"></script>
-  <script src="js/cloud.js?v=20261228h"></script>
-  <script src="js/telemetry.js?v=20261228h"></script>
-  <script src="js/dashboard.js?v=20261228h"></script>
+  <!-- 一键校准蚂蚁数科 Credit 余额弹窗 -->
+  <div id="quota-cal-modal" class="dash-modal hidden" role="dialog" aria-modal="true" aria-labelledby="cal-modal-title">
+    <div class="cal-modal-card hud-box">
+      <div class="panel-head">
+        <div>
+          <h2 id="cal-modal-title" class="panel-title">校准蚂蚁数科 Token Plan 余额</h2>
+          <div class="panel-sub">填入控制台最新显示的可用 Credit，之后每次 AI 调用自动实时扣减</div>
+        </div>
+        <button id="btn-cal-close" class="cal-close-btn" type="button" aria-label="关闭弹窗">×</button>
+      </div>
+
+      <form id="quota-cal-form" class="gate-form" novalidate>
+        <div class="cal-row-2">
+          <label class="gate-label">
+            <span>当前剩余 Credit</span>
+            <input id="cal-remaining" type="number" step="0.01" min="0" placeholder="例如 1847.30" required />
+          </label>
+          <label class="gate-label">
+            <span>套餐总 Credit</span>
+            <input id="cal-total" type="number" step="1" min="1" placeholder="例如 2000" required />
+          </label>
+        </div>
+
+        <label class="gate-label">
+          <span>套餐到期日期</span>
+          <input id="cal-expires" type="date" required />
+        </label>
+
+        <details class="cal-advanced">
+          <summary>高级：调整单次预估扣费系数 (Credit/次)</summary>
+          <div class="cal-row-3">
+            <label class="gate-label">
+              <span>生图</span>
+              <input id="cal-cost-img" type="number" step="0.01" min="0.01" />
+            </label>
+            <label class="gate-label">
+              <span>配音</span>
+              <input id="cal-cost-tts" type="number" step="0.01" min="0.01" />
+            </label>
+            <label class="gate-label">
+              <span>写稿</span>
+              <input id="cal-cost-script" type="number" step="0.01" min="0.01" />
+            </label>
+          </div>
+        </details>
+
+        <div id="cal-error" class="gate-error hidden"></div>
+
+        <div class="cal-actions">
+          <button id="btn-cal-cancel" class="cmd-btn" type="button">取消</button>
+          <button id="btn-cal-submit" class="gate-submit cal-submit" type="submit">保存并同步余额</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/cloud-config.js?v=20261228i"></script>
+  <script src="js/cloud.js?v=20261228i"></script>
+  <script src="js/telemetry.js?v=20261228i"></script>
+  <script src="js/dashboard.js?v=20261228i"></script>
 </body>
 </html>
