@@ -422,7 +422,7 @@
   }
 
   function switchAuthMode(mode) {
-    const isReg = mode === 'register';
+    const isReg = mode === 'register' && auth.isSignupAllowed();
     $('auth-login-view').classList.toggle('hidden', isReg);
     $('auth-register-view').classList.toggle('hidden', !isReg);
     showAuthError('login-error', '');
@@ -484,9 +484,15 @@
   }
 
   function updateFirstVisitHint() {
+    const canSignUp = auth.isSignupAllowed();
+    const switchBar = $('auth-switch-bar');
+    const closedBar = $('auth-signup-closed');
+    if (switchBar) switchBar.classList.toggle('hidden', !canSignUp);
+    if (closedBar) closedBar.classList.toggle('hidden', canSignUp);
+
     const tip = $('auth-first-tip');
     if (tip) {
-      tip.classList.toggle('hidden', auth.isCloud || auth.getUserCount() > 0);
+      tip.classList.toggle('hidden', !canSignUp || auth.isCloud || auth.getUserCount() > 0);
     }
     updateCloudStatusUI();
   }

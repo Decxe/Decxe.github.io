@@ -120,7 +120,15 @@ window.MCP = window.MCP || {};
       }
     }
 
+    isSignupAllowed() {
+      const cfg = window.XUZHEN_CLOUD || {};
+      return cfg.allowSignup !== false;
+    }
+
     async register({ account, nickname, password, confirmPassword }) {
+      if (!this.isSignupAllowed()) {
+        throw new Error('当前暂未开放新用户注册，请使用已有账号登录');
+      }
       const acc = validateRegister({ account, password, confirmPassword });
       const nick = (String(nickname || '').trim() || acc.split('@')[0] || '创作者').slice(0, 16);
 

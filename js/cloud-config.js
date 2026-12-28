@@ -11,5 +11,7 @@ window.XUZHEN_CLOUD = {
   // 在新加坡节点就近执行，兼顾中国大陆延迟与海外多模型访问
   functionRegion: 'ap-southeast-1',
   // 用户名注册时映射的内部邮箱域（已关闭邮箱验证，无需收邮件）
-  accountEmailDomain: 'users.xuzhen.app'
+  accountEmailDomain: 'users.xuzhen.app',
+  // 是否开放新用户注册（false 时仅允许已注册账号登录，配合 Supabase 服务端同步关闭注册）
+  allowSignup: false
 };
