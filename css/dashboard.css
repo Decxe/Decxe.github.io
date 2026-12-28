@@ -590,7 +590,427 @@ body {
 .kpi-rose .kpi-val    { color: var(--rose);    text-shadow: 0 0 18px rgba(251, 113, 133, 0.26); }
 
 /* ==========================================================================
-   第二排：核心三栏态势区
+   第二排：实时额度与算力监控舱
+   ========================================================================== */
+.quota-grid {
+  display: grid;
+  grid-template-columns: 1.48fr 1.12fr 1fr;
+  gap: 12px;
+}
+
+.panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.mini-hud-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: rgba(12, 26, 52, 0.72);
+  color: var(--text-sec);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.mini-hud-btn:hover {
+  border-color: var(--cyan);
+  color: #fff;
+  background: rgba(0, 240, 255, 0.12);
+}
+
+.mini-hud-btn-accent {
+  border-color: rgba(0, 255, 163, 0.42);
+  background: rgba(0, 255, 163, 0.10);
+  color: var(--emerald);
+}
+
+.mini-hud-btn-accent:hover {
+  border-color: var(--emerald);
+  background: rgba(0, 255, 163, 0.22);
+  color: #eafff6;
+}
+
+.badge-emerald {
+  background: rgba(0, 255, 163, 0.12);
+  border-color: rgba(0, 255, 163, 0.35);
+  color: var(--emerald);
+}
+
+.credit-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 2px;
+}
+
+.credit-gauge-wrap {
+  position: relative;
+  width: 116px;
+  height: 116px;
+  flex-shrink: 0;
+}
+
+.credit-gauge-wrap canvas {
+  width: 116px;
+  height: 116px;
+  display: block;
+}
+
+.credit-gauge-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.credit-pct {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 800;
+  color: #f4fbff;
+  line-height: 1.1;
+}
+
+.credit-status-tag {
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(0, 255, 163, 0.14);
+  color: var(--emerald);
+}
+
+.credit-status-tag.warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: var(--amber);
+}
+
+.credit-status-tag.danger {
+  background: rgba(251, 113, 133, 0.18);
+  color: var(--rose);
+}
+
+.credit-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.credit-big-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.credit-big-num {
+  font-family: var(--font-mono);
+  font-size: 27px;
+  font-weight: 800;
+  color: var(--emerald);
+  text-shadow: 0 0 18px rgba(0, 255, 163, 0.28);
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.credit-big-num.warn {
+  color: var(--amber);
+  text-shadow: 0 0 18px rgba(245, 158, 11, 0.26);
+}
+
+.credit-big-num.danger {
+  color: var(--rose);
+  text-shadow: 0 0 18px rgba(251, 113, 133, 0.26);
+}
+
+.credit-big-den {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.credit-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px 10px;
+  margin-top: 10px;
+}
+
+.credit-stat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--bg-inner);
+  border: 1px solid var(--line-subtle);
+  min-width: 0;
+}
+
+.cs-lbl {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.cs-val {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.credit-cal-note {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-subtle);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+/* 今日防刷配额进度条 */
+.quota-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.quota-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.qm-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.qm-label {
+  color: var(--text-sec);
+  font-weight: 600;
+}
+
+.qm-val {
+  color: #f4fbff;
+  font-size: 12px;
+}
+
+.quota-bar-track {
+  height: 9px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.14);
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.12);
+}
+
+.quota-bar-track.track-sm {
+  height: 6px;
+}
+
+.quota-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.5s ease;
+}
+
+.fill-cyan {
+  background: linear-gradient(90deg, #00c8ff, #00ffa3);
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.35);
+}
+
+.fill-indigo {
+  background: linear-gradient(90deg, #7c8cff, #00f0ff);
+  box-shadow: 0 0 10px rgba(124, 140, 255, 0.35);
+}
+
+.fill-emerald {
+  background: linear-gradient(90deg, #00ffa3, #38bdf8);
+}
+
+.quota-bar-fill.warn {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.35);
+}
+
+.quota-bar-fill.danger {
+  background: linear-gradient(90deg, #fb7185, #f43f5e);
+  box-shadow: 0 0 10px rgba(251, 113, 133, 0.38);
+}
+
+.qm-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.quota-site-summary {
+  margin-top: auto;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--bg-inner);
+  border: 1px solid rgba(0, 240, 255, 0.14);
+  font-size: 11px;
+  color: var(--cyan);
+}
+
+/* 云端底座水位清单 */
+.infra-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 2px;
+}
+
+.infra-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-inner);
+  border: 1px solid var(--line-subtle);
+}
+
+.infra-top,
+.infra-kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.infra-kv {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--bg-inner);
+  border: 1px solid var(--line-subtle);
+}
+
+.infra-lbl {
+  color: var(--text-sec);
+  white-space: nowrap;
+}
+
+.infra-kv strong,
+.infra-top strong {
+  color: var(--text-main);
+  font-size: 11.5px;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.infra-safe {
+  color: var(--emerald) !important;
+  font-weight: 700;
+}
+
+/* 余额校准弹窗 */
+.dash-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(4, 8, 20, 0.76);
+  backdrop-filter: blur(8px);
+}
+
+.cal-modal-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 22px 22px 20px;
+}
+
+.cal-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: rgba(12, 26, 52, 0.75);
+  color: var(--text-sec);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cal-close-btn:hover {
+  border-color: var(--cyan);
+  color: #fff;
+}
+
+.cal-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.cal-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cal-advanced {
+  border-radius: 8px;
+  border: 1px solid var(--line-subtle);
+  background: rgba(6, 13, 28, 0.55);
+  padding: 8px 10px;
+  font-size: 11.5px;
+  color: var(--text-sec);
+}
+
+.cal-advanced summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.cal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.cal-submit {
+  margin-top: 0;
+  height: 36px;
+  padding: 0 18px;
+  font-size: 13px;
+}
+
+/* ==========================================================================
+   第三排：核心三栏态势区
    ========================================================================== */
 .main-grid {
   display: grid;
@@ -1185,6 +1605,12 @@ body {
   .kpi-grid {
     grid-template-columns: repeat(3, 1fr);
   }
+  .quota-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .panel-credit {
+    grid-column: 1 / -1;
+  }
   .main-grid {
     grid-template-columns: 1fr 1fr;
   }
@@ -1237,10 +1663,29 @@ body {
   .kpi-val {
     font-size: 24px;
   }
+  .quota-grid,
   .main-grid,
   .bottom-grid {
     grid-template-columns: 1fr;
     gap: 10px;
+  }
+  .credit-body {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .credit-gauge-wrap {
+    align-self: center;
+  }
+  .credit-info {
+    width: 100%;
+  }
+  .qm-foot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .cal-row-2 {
+    grid-template-columns: 1fr;
   }
   .chart-tall {
     height: 230px;
