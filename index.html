@@ -7,7 +7,7 @@
   <meta name="description" content="絮帧在线视频创作工作台：动态思维导图讲解、真人感多音色配音、Nano Banana 低耗分镜生图、跨设备项目同步与多画幅高清导出。" />
   <!-- 絮帧专属几何品牌图标（圆角画框 + 锐利播放棱标 + 松石青声轨线） -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2314171f'/%3E%3Crect x='13' y='15' width='38' height='34' rx='7' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-opacity='0.24'/%3E%3Cpath d='M26 22.5L43.5 32L26 41.5V22.5Z' fill='%23ffffff'/%3E%3Ccircle cx='20' cy='22' r='2.5' fill='%2314b8a6'/%3E%3Crect x='18' y='40.5' width='12' height='3' rx='1.5' fill='%2314b8a6'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/studio.css?v=20261228d" />
+  <link rel="stylesheet" href="css/studio.css?v=20261228e" />
 </head>
 <body>
   <!-- ======================================================================
@@ -810,7 +810,8 @@
             <div class="form-row">
               <label class="field-label" for="api-img-provider">生图引擎</label>
               <select id="api-img-provider" class="select">
-                <option value="cloud">絮帧云端托管（Nano Banana · 省额度 0.5K）</option>
+                <option value="cloud">絮帧云端托管（服务端安全代理 · 免填 Key）</option>
+                <option value="antdigital">蚂蚁数科 Token Plan（国内直连 · Qwen-Image 2.0 / MiniMax H3）</option>
                 <option value="gemini">Google Gemini · Nano Banana 2（0.5K 省额度推荐）</option>
                 <option value="siliconflow">硅基流动 SiliconFlow（国内直连 · Kolors）</option>
                 <option value="zhipu">智谱清言 CogView（国内直连 · cogview-3-flash）</option>
@@ -839,7 +840,8 @@
             <div class="form-row">
               <label class="field-label" for="api-tts-provider">服务商预设</label>
               <select id="api-tts-provider" class="select">
-                <option value="cloud-proxy">絮帧云端托管（免 Key · 8 种真人音色）</option>
+                <option value="cloud-proxy">絮帧云端托管（免 Key · 安全代理）</option>
+                <option value="antdigital">蚂蚁数科 Token Plan（国内直连 · qwen-audio-3.1-tts-next）</option>
                 <option value="gemini">Google Gemini 真人配音（推荐 · 8 种独立声优）</option>
                 <option value="siliconflow">硅基流动 SiliconFlow（国内直连 · CosyVoice2）</option>
                 <option value="openai">OpenAI TTS (tts-1)</option>
@@ -896,13 +898,13 @@
   <!-- Toast 轻提示 -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/cloud-config.js?v=20261228d"></script>
-  <script src="js/cloud.js?v=20261228d"></script>
-  <script src="js/auth.js?v=20261228d"></script>
-  <script src="js/templates.js?v=20261228d"></script>
-  <script src="js/audio-engine.js?v=20261228d"></script>
-  <script src="js/ai-image-engine.js?v=20261228d"></script>
-  <script src="js/video-engine.js?v=20261228d"></script>
-  <script src="js/app.js?v=20261228d"></script>
+  <script src="js/cloud-config.js?v=20261228e"></script>
+  <script src="js/cloud.js?v=20261228e"></script>
+  <script src="js/auth.js?v=20261228e"></script>
+  <script src="js/templates.js?v=20261228e"></script>
+  <script src="js/audio-engine.js?v=20261228e"></script>
+  <script src="js/ai-image-engine.js?v=20261228e"></script>
+  <script src="js/video-engine.js?v=20261228e"></script>
+  <script src="js/app.js?v=20261228e"></script>
 </body>
 </html>
