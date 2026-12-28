@@ -497,7 +497,7 @@
     updateCloudStatusUI();
   }
 
-  function handleLogout() {
+  function handleLogout(silentMsg) {
     stopPlayback();
     audioEngine.stopPreviewBGM();
     auth.logout();
@@ -507,8 +507,14 @@
     $('login-password').value = '';
     updateFirstVisitHint();
     switchAuthMode('login');
-    showToast('已安全退出登录');
+    showToast(typeof silentMsg === 'string' ? silentMsg : '已安全退出登录');
   }
+
+  window.addEventListener('xuzhen:session-expired', () => {
+    if (!$('studio-shell').classList.contains('hidden')) {
+      handleLogout('登录状态已过期，请重新登录');
+    }
+  });
 
   function bindAuthEvents() {
     $('btn-goto-register').addEventListener('click', () => switchAuthMode('register'));

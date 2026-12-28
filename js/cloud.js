@@ -19,6 +19,7 @@ window.MCP = window.MCP || {};
     [/email not confirmed/i, '该账号尚未完成邮箱验证'],
     [/signups not allowed|signup.*disabled/i, '当前暂未开放注册'],
     [/rate limit|too many requests/i, '操作太频繁，请稍后再试'],
+    [/invalid refresh token|refresh token not found|already used|session.*not found|jwt expired|token.*expired/i, '登录状态已失效，请重新登录'],
     [/failed to fetch|networkerror|load failed/i, '网络连接失败，请检查网络后重试']
   ];
 
@@ -37,6 +38,12 @@ window.MCP = window.MCP || {};
       this.enabled = !!(this.url && this.anonKey);
       this.session = this._loadSession();
       this._refreshing = null;
+      // 多标签页同步最新令牌，避免单次轮换刷新令牌互相顶掉
+      window.addEventListener('storage', e => {
+        if (e.key === SESSION_KEY) {
+          this.session = this._loadSession();
+        }
+      });
     }
 
     /* ---------------- 会话存储 ---------------- */
@@ -127,7 +134,20 @@ window.MCP = window.MCP || {};
     }
 
     async refresh() {
-      if (!this.session || !this.session.refresh_token) throw new Error('登录已过期，请重新登录');
+      // 刷新前先从存储同步最新会话，防止其他标签页已经轮换过 refresh_token
+      const latest = this._loadSession();
+      if (latest && latest.access_token && latest.expires_at > Date.now() + 60 * 1000) {
+        this.session = latest;
+        return this.session;
+      }
+      if (latest && latest.refresh_token) {
+        this.session = latest;
+      }
+      if (!this.session || !this.session.refresh_token) {
+        this.clearSession();
+        window.dispatchEvent(new CustomEvent('xuzhen:session-expired'));
+        throw new Error('登录状态已失效，请重新登录');
+      }
       if (this._refreshing) return this._refreshing;
       this._refreshing = (async () => {
         try {
@@ -135,6 +155,19 @@ window.MCP = window.MCP || {};
             refresh_token: this.session.refresh_token
           });
           return this._normalizeSession(data, this.session.remember);
+        } catch (err) {
+          // 再次检查是否刚被另一标签页刷新成功
+          const synced = this._loadSession();
+          if (synced && synced.access_token && synced.expires_at > Date.now() + 30 * 1000) {
+            this.session = synced;
+            return this.session;
+          }
+          if (/失效|过期|invalid|not found|400|401/i.test(String(err && err.message))) {
+            this.clearSession();
+            window.dispatchEvent(new CustomEvent('xuzhen:session-expired'));
+            throw new Error('登录状态已失效，请重新登录');
+          }
+          throw err;
         } finally {
           this._refreshing = null;
         }
@@ -143,7 +176,16 @@ window.MCP = window.MCP || {};
     }
 
     async getValidToken() {
-      if (!this.session) throw new Error('请先登录');
+      const latest = this._loadSession();
+      if (latest && latest.access_token) {
+        if (!this.session || (latest.expires_at || 0) >= (this.session.expires_at || 0)) {
+          this.session = latest;
+        }
+      }
+      if (!this.session) {
+        window.dispatchEvent(new CustomEvent('xuzhen:session-expired'));
+        throw new Error('请先登录');
+      }
       if (Date.now() > (this.session.expires_at || 0) - 60 * 1000) {
         await this.refresh();
       }

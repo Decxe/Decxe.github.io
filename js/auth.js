@@ -110,8 +110,8 @@ window.MCP = window.MCP || {};
         this.currentUser = this.cloud.getUserProfile();
         return this.currentUser;
       } catch (e) {
-        // 网络不可用时仍允许使用本地缓存继续创作，令牌失效才退出
-        if (/过期|请先登录/.test(e.message)) {
+        // 网络不可用时仍允许使用本地缓存继续创作，令牌失效或过期则清理并要求重登
+        if (/失效|过期|请先登录|refresh token|not found/i.test(String(e && e.message))) {
           this.cloud.clearSession();
           this.currentUser = null;
           return null;
