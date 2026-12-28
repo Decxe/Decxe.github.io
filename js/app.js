@@ -1548,7 +1548,8 @@
 
     const imgProv = cfg.imgProvider || (cloud && cloud.enabled ? 'cloud' : 'pollinations');
     const provNames = {
-      cloud: (cloud && cloud.enabled) ? '云端 Nano Banana · 0.5K' : '云端未绑定',
+      cloud: (cloud && cloud.enabled) ? '云端托管已就绪' : '云端未绑定',
+      antdigital: (cfg.imgKey || cfg.ttsKey) ? '蚂蚁数科已就绪' : '蚂蚁数科 (待填Key)',
       gemini: (cfg.geminiKey || cfg.imgKey) ? 'Nano Banana 2 · 省额度' : 'Gemini (待填Key)',
       siliconflow: (cfg.imgKey || cfg.ttsKey) ? '硅基流动已就绪' : '硅基流动 (待填Key)',
       zhipu: (cfg.imgKey || cfg.ttsKey) ? '智谱已就绪' : '智谱 (待填Key)',
@@ -1600,6 +1601,33 @@
     const btn = $('btn-gen-script');
     const api = state.apiConfig;
     const llmKey = (api && (api.llmKey || api.ttsKey || api.imgKey)) || '';
+
+    if (!llmKey && cloud && cloud.enabled) {
+      btn.disabled = true;
+      btn.textContent = '云端写稿中...';
+      try {
+        const res = await cloud.invokeAI({ action: 'script', topic });
+        if (res && res.script) {
+          state.fullScript = String(res.script).trim();
+          state.headline = (res.headline || topic).slice(0, 18);
+          state.subheadline = (res.subheadline || '絮帧创作工作台').slice(0, 14);
+          state.projectName = state.headline;
+          state.scenes = TPL.smartSplitScript(state.fullScript, state.voiceRate);
+          currentTime = 0;
+          rebuildInfographicDeck(true);
+          syncFormFromState();
+          pushHistory();
+          scheduleSaveProject();
+          showToast('云端 AI 文案已生成', 'success');
+          return;
+        }
+      } catch (err) {
+        showToast('云端写稿暂不可用，已切换内置模板生成', 'info');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '生成文案';
+      }
+    }
 
     if (llmKey && api.llmEndpoint) {
       btn.disabled = true;
@@ -1833,7 +1861,8 @@
      扩展接口配置弹窗
      ======================================================================== */
   const TTS_PROVIDER_DEFAULTS = {
-    'cloud-proxy': { endpoint: '', model: 'gemini-3.8-flash-lite-tts' },
+    'cloud-proxy': { endpoint: '', model: 'qwen-audio-3.1-tts-next' },
+    antdigital: { endpoint: 'https://maas-api.antdigital.com/v1/audio/speech', model: 'qwen-audio-3.1-tts-next' },
     gemini: { endpoint: '', model: 'gemini-3.8-flash-lite-tts' },
     siliconflow: { endpoint: 'https://api.siliconflow.cn/v1/audio/speech', model: 'FunAudioLLM/CosyVoice2-0.5B' },
     openai: { endpoint: 'https://api.openai.com/v1/audio/speech', model: 'tts-1' },

@@ -655,14 +655,18 @@ window.MCP = window.MCP || {};
         throw new Error('云端配音服务尚未配置，可在「接口配置」填写 Gemini 或硅基流动 Key 直接使用真人配音');
       }
       const voiceName = (profile && profile.geminiVoice) || 'Aoede';
+      const qwenVoice = (profile && profile.qwenVoice) || 'Cherry';
+      const sfVoice = (profile && profile.cloudVoices && profile.cloudVoices.siliconflow) || '';
       const stylePrompt = (profile && profile.geminiStyle) || '';
-      const cacheKey = `proxy|${voiceName}|${clean}`;
+      const cacheKey = `proxy|${voiceName}|${qwenVoice}|${clean}`;
       if (this.cloudCache.has(cacheKey)) return this.cloudCache.get(cacheKey);
 
       const data = await ns.Cloud.invokeAI({
         action: 'tts',
         text: clean,
         voiceName,
+        qwenVoice,
+        sfVoice,
         stylePrompt,
         rate
       });
@@ -791,10 +795,14 @@ window.MCP = window.MCP || {};
       } else {
         const defaultUrl = provider === 'openai'
           ? 'https://api.openai.com/v1/audio/speech'
-          : 'https://api.siliconflow.cn/v1/audio/speech';
+          : provider === 'antdigital'
+            ? 'https://maas-api.antdigital.com/v1/audio/speech'
+            : 'https://api.siliconflow.cn/v1/audio/speech';
         const defaultModel = provider === 'openai'
           ? 'tts-1'
-          : 'FunAudioLLM/CosyVoice2-0.5B';
+          : provider === 'antdigital'
+            ? 'qwen-audio-3.1-tts-next'
+            : 'FunAudioLLM/CosyVoice2-0.5B';
 
         const url = endpoint || defaultUrl;
         const payload = {

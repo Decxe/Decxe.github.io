@@ -11,11 +11,18 @@ window.MCP = window.MCP || {};
 
   const IMAGE_PROVIDERS = {
     cloud: {
-      name: '絮帧云端 AI 生图（Nano Banana · 省额度 0.5K 托管）',
+      name: '絮帧云端托管（服务端安全代理 · 免填 Key）',
       needsKey: false,
       prefersEnglish: false,
       endpoint: '',
-      model: 'gemini-3.1-flash-image-preview'
+      model: 'qwen-image-2.0'
+    },
+    antdigital: {
+      name: '蚂蚁数科 Token Plan（国内直连 · Qwen-Image 2.0 / MiniMax H3）',
+      needsKey: true,
+      prefersEnglish: false,
+      endpoint: 'https://maas-api.antdigital.com/v1/images/generations',
+      model: 'qwen-image-2.0'
     },
     gemini: {
       name: 'Google Gemini · Nano Banana 2（省额度 0.5K 推荐）',
@@ -156,6 +163,13 @@ window.MCP = window.MCP || {};
       return '1024x1024';
     }
     if (provider === 'zhipu') {
+      if (ratio === '9:16') return '768x1344';
+      if (ratio === '16:9') return '1344x768';
+      if (ratio === '3:4') return '864x1152';
+      if (ratio === '4:3') return '1152x864';
+      return '1024x1024';
+    }
+    if (provider === 'antdigital') {
       if (ratio === '9:16') return '768x1344';
       if (ratio === '16:9') return '1344x768';
       if (ratio === '3:4') return '864x1152';
@@ -457,6 +471,12 @@ window.MCP = window.MCP || {};
         payload.batch_size = 1;
         payload.num_inference_steps = 20;
         if (seed) payload.seed = seed;
+      } else if (provider === 'antdigital') {
+        payload.size = imageResolution === '0.5K'
+          ? (ratio === '9:16' ? '576x1024' : ratio === '16:9' ? '1024x576' : ratio === '3:4' ? '672x896' : ratio === '4:3' ? '896x672' : '768x768')
+          : sizeStr;
+        payload.n = 1;
+        payload.response_format = 'url';
       } else if (provider === 'zhipu') {
         payload.size = sizeStr;
       } else {
