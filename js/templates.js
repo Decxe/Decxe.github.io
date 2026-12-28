@@ -1,5 +1,5 @@
 /* ==========================================================================
-   秒成片 · 预设模板、画幅规格、视觉主题、音色库、动态信息图结构提取与文案生成
+   絮帧 · 预设模板、画幅规格、视觉主题、音色库、动态信息图结构提取与文案生成
    ========================================================================== */
 
 window.MCP = window.MCP || {};
@@ -51,159 +51,183 @@ window.MCP = window.MCP || {};
     }
   ];
 
-  /** 8大精选场景音色库 */
+  /** 8大精选独立真人感音色库（每个音色绑定独立 Gemini / CosyVoice / 微软声优与专属语气风格） */
   const VOICE_PROFILES = [
     {
       id: 'xiaoxiao',
-      name: '晓晓',
+      name: '清禾',
       tag: '温柔知性',
-      desc: '自然亲切女声 · 适合口播/情感/讲解',
+      desc: '自然亲切女声 · 口播/干货/故事',
       gender: '女',
-      color: 'linear-gradient(135deg,#07c160,#06b6d4)',
+      color: 'linear-gradient(135deg,#0f766e,#14b8a6)',
       lang: 'zh-CN',
-      defaultRate: 1.05,
-      defaultPitch: 1.02,
-      matchKeywords: ['xiaoxiao', '晓晓', 'tingting', 'ting-ting', 'huihui', 'google 普通话', 'zh-cn'],
+      defaultRate: 1.02,
+      defaultPitch: 1.0,
+      matchKeywords: ['xiaoxiao', '晓晓', 'tingting', 'ting-ting', 'huihui', 'google 普通话'],
+      geminiVoice: 'Aoede',
+      geminiStyle: '温和知性的年轻女性，吐字清晰、节奏松弛自然，像面对面聊天',
       kokoroVoice: 'zf_001',
       cloudVoices: {
+        gemini: 'Aoede',
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:anna',
         openai: 'nova',
         azure: 'zh-CN-XiaoxiaoNeural'
       },
-      sample: '你好，我是晓晓。用温柔清晰的声音，让你的每一句文案都更有温度。'
+      sample: '你好，我是清禾。把想说的话写下来，剩下的声音与画面交给絮帧。'
     },
     {
       id: 'yunxi',
-      name: '云希',
+      name: '景行',
       tag: '阳光青年',
-      desc: '清爽自然男声 · 适合科普/种草/Vlog',
+      desc: '清爽自然男声 · 科普/测评/Vlog',
       gender: '男',
-      color: 'linear-gradient(135deg,#3b82f6,#6366f1)',
+      color: 'linear-gradient(135deg,#2563eb,#4f46e5)',
       lang: 'zh-CN',
-      defaultRate: 1.08,
+      defaultRate: 1.05,
       defaultPitch: 0.96,
-      matchKeywords: ['yunxi', '云希', 'kangkang', 'yunjian', 'zh-cn'],
+      matchKeywords: ['yunxi', '云希', 'kangkang', '康康', 'yunxia', 'male'],
+      geminiVoice: 'Puck',
+      geminiStyle: '阳光有活力的年轻男性，语速轻快干净，像知识区博主在分享干货',
       kokoroVoice: 'zm_009',
       cloudVoices: {
+        gemini: 'Puck',
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:alex',
         openai: 'echo',
         azure: 'zh-CN-YunxiNeural'
       },
-      sample: '哈喽大家好，我是云希！今天带你用三步轻松做出爆款短视频。'
+      sample: '大家好，我是景行。今天用一分钟，带你把复杂观点讲得清清楚楚。'
     },
     {
       id: 'yunjian',
-      name: '云健',
+      name: '沉舟',
       tag: '磁性解说',
-      desc: '浑厚有力男声 · 适合影视解说/燃情大片',
+      desc: '浑厚有力男声 · 影视/纪录/深度',
       gender: '男',
-      color: 'linear-gradient(135deg,#f59e0b,#ef4444)',
+      color: 'linear-gradient(135deg,#b45309,#dc2626)',
       lang: 'zh-CN',
-      defaultRate: 1.02,
+      defaultRate: 0.98,
       defaultPitch: 0.86,
-      matchKeywords: ['yunjian', '云健', 'yunyang', 'kangkang', 'zh-cn'],
+      matchKeywords: ['yunjian', '云健', 'yunze', '云泽', 'kangkang', 'male'],
+      geminiVoice: 'Charon',
+      geminiStyle: '低沉有磁性的成熟男性解说员，咬字沉稳有画面张力，带电影旁白质感',
       kokoroVoice: 'zm_010',
       cloudVoices: {
+        gemini: 'Charon',
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:benjamin',
         openai: 'onyx',
         azure: 'zh-CN-YunjianNeural'
       },
-      sample: '注意看，在这个瞬间，一个足以改变格局的创意诞生了。'
+      sample: '注意看这个细节，往往决定整段叙事走向的，就藏在这三秒钟里。'
     },
     {
       id: 'xiaoyi',
-      name: '晓伊',
-      tag: '元气少女',
-      desc: '甜美轻快女声 · 适合探店/好物/趣味',
+      name: '林汐',
+      tag: '元气明快',
+      desc: '灵动甜美女声 · 探店/种草/日常',
       gender: '女',
-      color: 'linear-gradient(135deg,#ec4899,#f43f5e)',
+      color: 'linear-gradient(135deg,#db2777,#f43f5e)',
       lang: 'zh-CN',
-      defaultRate: 1.12,
-      defaultPitch: 1.14,
-      matchKeywords: ['xiaoyi', '晓伊', 'yaoyao', 'xiaoxiao', 'zh-cn'],
+      defaultRate: 1.08,
+      defaultPitch: 1.12,
+      matchKeywords: ['xiaoyi', '晓伊', 'yaoyao', '瑶瑶', 'xiaobei', 'meijia'],
+      geminiVoice: 'Leda',
+      geminiStyle: '元气开朗的年轻女生，尾音上扬俏皮，像好朋友热情安利好物',
       kokoroVoice: 'zf_002',
       cloudVoices: {
+        gemini: 'Leda',
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:bella',
         openai: 'shimmer',
         azure: 'zh-CN-XiaoyiNeural'
       },
-      sample: '哇塞！这个宝藏小技巧真的太绝了，快点赞收藏起来吧！'
+      sample: '这个小方法真的太好用了，强烈建议你先收藏起来，待会儿就能用上！'
     },
     {
       id: 'yunyang',
-      name: '云扬',
+      name: '闻声',
       tag: '新闻播音',
-      desc: '专业标准播报 · 适合资讯/商业/干货',
+      desc: '专业沉着男声 · 商业/财经/资讯',
       gender: '男',
-      color: 'linear-gradient(135deg,#0ea5e9,#14b8a6)',
+      color: 'linear-gradient(135deg,#0284c7,#0f766e)',
       lang: 'zh-CN',
-      defaultRate: 1.05,
-      defaultPitch: 0.94,
-      matchKeywords: ['yunyang', '云扬', 'kangkang', 'yunxi', 'zh-cn'],
+      defaultRate: 1.02,
+      defaultPitch: 0.92,
+      matchKeywords: ['yunyang', '云扬', 'yunjian', 'kangkang', 'male'],
+      geminiVoice: 'Orus',
+      geminiStyle: '专业克制的新闻与商业评论男主播，吐字归音扎实，逻辑重音分明',
       kokoroVoice: 'zm_011',
       cloudVoices: {
+        gemini: 'Orus',
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:charles',
         openai: 'ash',
         azure: 'zh-CN-YunyangNeural'
       },
-      sample: '欢迎收看今日科技速递，下面为你拆解行业最新趋势与核心数据。'
+      sample: '欢迎收看今日观察，接下来我们从三个核心维度拆解最新趋势。'
     },
     {
       id: 'uncle',
-      name: '深夜电台',
-      tag: '沉稳大叔',
-      desc: '低沉治愈嗓音 · 适合哲理/语录/书单',
+      name: '南山',
+      tag: '深夜电台',
+      desc: '低沉治愈大叔 · 书单/哲理/独白',
       gender: '男',
-      color: 'linear-gradient(135deg,#6366f1,#8b5cf6)',
+      color: 'linear-gradient(135deg,#4338ca,#6d28d9)',
       lang: 'zh-CN',
-      defaultRate: 0.92,
-      defaultPitch: 0.82,
-      matchKeywords: ['yunjian', 'yunyang', 'kangkang', 'zh-cn'],
+      defaultRate: 0.90,
+      defaultPitch: 0.80,
+      matchKeywords: ['yunze', '云泽', 'yunjian', 'yunyang', 'kangkang', 'male'],
+      geminiVoice: 'Algenib',
+      geminiStyle: '略带沙哑磁性的中年大叔深夜电台嗓音，语速舒缓，温柔而有阅历感',
       kokoroVoice: 'zm_015',
       cloudVoices: {
+        gemini: 'Algenib',
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:david',
         openai: 'fable',
         azure: 'zh-CN-YunzeNeural'
       },
-      sample: '夜深了，请把节奏放慢一点，所有温柔的好事都在向你奔赴而来。'
+      sample: '夜深了，不必急着赶路，那些慢慢沉淀下来的，才最经得起时间。'
     },
     {
       id: 'cute',
-      name: '灵动萌音',
-      tag: '轻快动漫',
-      desc: '俏皮活泼声线 · 适合创意/日常/盘点',
+      name: '语棠',
+      tag: '暖愈讲述',
+      desc: '温润叙事女声 · 散文/旅行/情感',
       gender: '女',
-      color: 'linear-gradient(135deg,#a855f7,#ec4899)',
+      color: 'linear-gradient(135deg,#9333ea,#db2777)',
       lang: 'zh-CN',
-      defaultRate: 1.15,
-      defaultPitch: 1.24,
-      matchKeywords: ['xiaoyi', 'xiaoshuang', 'yaoyao', 'xiaoxiao', 'zh-cn'],
+      defaultRate: 0.96,
+      defaultPitch: 1.04,
+      matchKeywords: ['xiaochen', '晓辰', 'xiaohan', '晓涵', 'xiaomeng', 'sinji', 'yaoyao'],
+      geminiVoice: 'Sulafat',
+      geminiStyle: '温暖柔软的治愈系叙事女声，轻柔细腻有呼吸感，像在读一封手写信',
       kokoroVoice: 'zf_003',
       cloudVoices: {
+        gemini: 'Sulafat',
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:claire',
         openai: 'coral',
-        azure: 'zh-CN-XiaoshuangNeural'
+        azure: 'zh-CN-XiaochenNeural'
       },
-      sample: '叮咚！你的专属创意短视频已就绪，三二一，精彩马上开始！'
+      sample: '把生活里值得记住的片刻留下来，让每一帧画面都带着当时的微风。'
     },
     {
       id: 'bilingual',
-      name: 'Aria 双语',
-      tag: '国际播音',
-      desc: '清晰英语/双语 · 适合出海/双语金句',
+      name: 'Aria',
+      tag: '国际双语',
+      desc: '清晰英语/双语 · 出海/双语金句',
       gender: '女',
-      color: 'linear-gradient(135deg,#10b981,#3b82f6)',
+      color: 'linear-gradient(135deg,#059669,#2563eb)',
       lang: 'en-US',
       defaultRate: 1.0,
       defaultPitch: 1.0,
-      matchKeywords: ['aria', 'jenny', 'samantha', 'google us english', 'en-us'],
+      matchKeywords: ['aria', 'jenny', 'samantha', 'ava', 'google us english', 'en-us'],
+      geminiVoice: 'Zephyr',
+      geminiStyle: 'Bright, natural bilingual narrator fluent in English and Mandarin with crisp articulation',
       kokoroVoice: 'af_maple',
       cloudVoices: {
+        gemini: 'Zephyr',
         siliconflow: 'FunAudioLLM/CosyVoice2-0.5B:diana',
         openai: 'alloy',
         azure: 'en-US-AriaNeural'
       },
-      sample: 'Create stunning videos from your script in seconds with instant studio polish.'
+      sample: 'Turn every thought into a polished visual story in seconds with Xuzhen.'
     }
   ];
 
@@ -224,7 +248,7 @@ window.MCP = window.MCP || {};
     {
       id: 'emerald-board',
       name: '经典墨绿板',
-      sub: '秒成片经典 · 思维导图专用',
+      sub: '经典墨绿 · 思维导图专用',
       swatch: 'linear-gradient(135deg,#0c3c2d,#114c3a,#facc15)',
       isLight: false,
       bg: ['#0d3b2c', '#0e4232', '#092c21'],
@@ -488,7 +512,7 @@ window.MCP = window.MCP || {};
     'infographic-demo': {
       renderMode: 'infographic',
       headline: '字落成帧 · 高效结构化讲解',
-      subheadline: '秒成片创作工作台',
+      subheadline: '絮帧创作工作台',
       ratio: '9:16',
       theme: 'ivory-board',
       voiceId: 'xiaoxiao',
@@ -505,7 +529,7 @@ window.MCP = window.MCP || {};
     'viral-hook': {
       renderMode: 'theme',
       headline: '文案一粘贴，轻松出成片',
-      subheadline: '秒成片 · 轻量剪辑工作台',
+      subheadline: '絮帧 · 轻量剪辑工作台',
       ratio: '9:16',
       theme: 'minimal',
       voiceId: 'xiaoxiao',

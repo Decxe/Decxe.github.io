@@ -1,7 +1,7 @@
 /* ==========================================================================
-   秒成片 · 音频与配音引擎
-   支持：浏览器原生中文神经网络语音、云端 AI TTS API、麦克风自录/上传人声、
-   6种 Web Audio 免版权实时合成 BGM + 自定义本地音乐 + 智能人声闪避
+   絮帧 · 音频与配音引擎
+   支持：云端多音色真人配音（Gemini 3.8 Flash TTS / 硅基流动 CosyVoice2 / 微软 Azure / OpenAI）、
+   浏览器分性别多声线预览、内置离线中文神经模型、麦克风自录/上传与 6 种免版权实时 BGM
    ========================================================================== */
 
 window.MCP = window.MCP || {};
@@ -69,7 +69,7 @@ window.MCP = window.MCP || {};
       return this.liveCtx;
     }
 
-    /** 根据音色卡片自动匹配最合适的浏览器本地语音 */
+    /** 根据音色卡片智能匹配浏览器本地语音（严格区分男/女声并分散声线，避免多个音色全撞同一个声音） */
     matchSystemVoice(profile, overrideName) {
       if (!this.systemVoices.length) {
         if ('speechSynthesis' in window) {
@@ -83,25 +83,49 @@ window.MCP = window.MCP || {};
         if (exact) return exact;
       }
 
-      const keywords = (profile && profile.matchKeywords) || ['zh-cn'];
+      const targetLang = ((profile && profile.lang) || 'zh-CN').toLowerCase();
+      const langPrefix = targetLang.slice(0, 2);
+      const langVoices = this.systemVoices.filter(v => (v.lang || '').toLowerCase().startsWith(langPrefix));
+      const pool = langVoices.length ? langVoices : this.systemVoices;
+
+      // 优先选择 Natural / Online / Neural 高品质语音
+      const sortedPool = [...pool].sort((a, b) => {
+        const na = /natural|online|neural/i.test(a.name) ? 0 : 1;
+        const nb = /natural|online|neural/i.test(b.name) ? 0 : 1;
+        return na - nb;
+      });
+
+      const keywords = (profile && profile.matchKeywords) || [];
       for (const kw of keywords) {
         const low = kw.toLowerCase();
-        // 优先匹配 Online / Natural 神经网络音色
-        const natural = this.systemVoices.find(
-          v => (v.name.toLowerCase().includes(low) || v.lang.toLowerCase().includes(low)) &&
-               /natural|online|neural/i.test(v.name)
-        );
-        if (natural) return natural;
-
-        const normal = this.systemVoices.find(
-          v => v.name.toLowerCase().includes(low) || v.lang.toLowerCase().includes(low)
-        );
-        if (normal) return normal;
+        const hit = sortedPool.find(v => v.name.toLowerCase().includes(low));
+        if (hit) return hit;
       }
 
-      const targetLang = (profile && profile.lang) || 'zh-CN';
-      const byLang = this.systemVoices.find(v => v.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase()));
-      return byLang || this.systemVoices[0];
+      // 严格按性别筛选，尽量避免男声落到女声上
+      const maleRe = /kangkang|康康|yunxi|云希|yunjian|云健|yunyang|云扬|yunze|云泽|yunxia|云夏|male|man|daniel|alex|george|david|男/i;
+      const isMale = profile && profile.gender === '男';
+      const genderMatched = sortedPool.filter(v => (isMale ? maleRe.test(v.name) : !maleRe.test(v.name)));
+      const finalPool = genderMatched.length ? genderMatched : sortedPool;
+
+      // 在同性别多个可用语音之间按音色序号错开分配
+      const idxMap = { xiaoxiao: 0, yunxi: 0, yunjian: 1, xiaoyi: 1, yunyang: 2, uncle: 3, cute: 2, bilingual: 0 };
+      const slot = idxMap[(profile && profile.id) || 'xiaoxiao'] || 0;
+      return finalPool[slot % finalPool.length] || sortedPool[0];
+    }
+
+    /** 诊断当前浏览器可用中文音色数量，帮助前端给出诚实清晰的音色提示 */
+    getBrowserVoiceDiversityInfo() {
+      const voices = this.systemVoices.length
+        ? this.systemVoices
+        : (('speechSynthesis' in window) ? (window.speechSynthesis.getVoices() || []) : []);
+      const zh = voices.filter(v => /^zh/i.test(v.lang || ''));
+      const naturalZh = zh.filter(v => /natural|online|neural/i.test(v.name || ''));
+      return {
+        totalZh: zh.length,
+        naturalZh: naturalZh.length,
+        isLimited: naturalZh.length < 2 && zh.length <= 2
+      };
     }
 
     /** 浏览器原生语音朗读单句（带完成态追踪，防止切镜时掐断最后几个字） */
@@ -445,12 +469,12 @@ window.MCP = window.MCP || {};
       return out;
     }
 
-    /** 使用 OfflineAudioContext 对神经网络人声施加轻柔音色音高与 EQ 塑形（区分男声/女声/播音/萌音） */
-    async _sculptVoiceBuffer(pcmFloat32, sampleRate, pitchFactor, warmthDb) {
+    /** 使用 OfflineAudioContext 对离线神经人声施加多频段共振峰 EQ 塑形，拉开不同音色听感 */
+    async _sculptVoiceBuffer(pcmFloat32, sampleRate, timbre) {
       const normalized = this._normalizePcm(pcmFloat32, 0.90);
-      const p = Math.max(0.76, Math.min(1.18, Number(pitchFactor) || 1.0));
+      const p = Math.max(0.74, Math.min(1.18, Number(timbre.effectivePitch) || 1.0));
       const ctx = this.getAudioContext();
-      if (Math.abs(p - 1.0) < 0.015 && !warmthDb) {
+      if (Math.abs(p - 1.0) < 0.015 && !timbre.warmth && !timbre.presence && !timbre.air) {
         const buf = ctx.createBuffer(1, normalized.length, sampleRate);
         buf.copyToChannel(normalized, 0);
         return buf;
@@ -467,25 +491,41 @@ window.MCP = window.MCP || {};
       src.playbackRate.value = p;
 
       let tailNode = src;
-      if (warmthDb) {
-        const eq = offCtx.createBiquadFilter();
-        eq.type = 'lowshelf';
-        eq.frequency.value = 320;
-        eq.gain.value = warmthDb;
-        tailNode.connect(eq);
-        tailNode = eq;
+      if (timbre.warmth) {
+        const low = offCtx.createBiquadFilter();
+        low.type = 'lowshelf';
+        low.frequency.value = 280;
+        low.gain.value = timbre.warmth;
+        tailNode.connect(low);
+        tailNode = low;
+      }
+      if (timbre.presence) {
+        const mid = offCtx.createBiquadFilter();
+        mid.type = 'peaking';
+        mid.frequency.value = timbre.presenceFreq || 2200;
+        mid.Q.value = 1.1;
+        mid.gain.value = timbre.presence;
+        tailNode.connect(mid);
+        tailNode = mid;
+      }
+      if (timbre.air) {
+        const hi = offCtx.createBiquadFilter();
+        hi.type = 'highshelf';
+        hi.frequency.value = 4600;
+        hi.gain.value = timbre.air;
+        tailNode.connect(hi);
+        tailNode = hi;
       }
       tailNode.connect(offCtx.destination);
       src.start(0);
       const rendered = await offCtx.startRendering();
-      // 再次确保渲染后人声电平清晰饱满
       const ch0 = this._normalizePcm(rendered.getChannelData(0), 0.90);
       const finalBuf = ctx.createBuffer(1, ch0.length, rendered.sampleRate);
       finalBuf.copyToChannel(ch0, 0);
       return finalBuf;
     }
 
-    /** 使用浏览器端 Piper 中文神经网络合成单句真实 AudioBuffer（可直接写入 MP4） */
+    /** 使用浏览器端 Piper 中文神经网络合成单句真实 AudioBuffer（免 Key 离线兜底） */
     async synthesizeLocalNeuralTTS(text, profile, rate = 1.05, onProgress, customPitch = 1.0) {
       const clean = (text || '')
         .replace(/\*/g, '')
@@ -495,22 +535,22 @@ window.MCP = window.MCP || {};
         .trim();
       if (!clean) return null;
 
-      // 根据所选音色卡片微调人声声线（女声保持原声清亮，男声/大叔降调增厚，保持自然清晰）
+      // 多频段声线差异化塑形（低频胸腔 / 中频质感 / 高频通透度 + 语调起伏度）
       const timbreMap = {
-        xiaoxiao: { pitch: 1.00, warmth: 0 },
-        xiaoyi: { pitch: 1.06, warmth: -1 },
-        cute: { pitch: 1.11, warmth: -1.5 },
-        yunxi: { pitch: 0.86, warmth: 3.5 },
-        yunyang: { pitch: 0.84, warmth: 4 },
-        yunjian: { pitch: 0.80, warmth: 5 },
-        uncle: { pitch: 0.78, warmth: 6 },
-        bilingual: { pitch: 1.02, warmth: 0 }
+        xiaoxiao: { pitch: 1.00, warmth: 0.5, presence: 1.5, presenceFreq: 2600, air: 1.0, noise: 0.667, noiseW: 0.8 },
+        xiaoyi: { pitch: 1.07, warmth: -2.0, presence: 2.5, presenceFreq: 3100, air: 3.0, noise: 0.72, noiseW: 0.88 },
+        cute: { pitch: 0.97, warmth: 2.5, presence: -1.5, presenceFreq: 2400, air: -1.5, noise: 0.62, noiseW: 0.75 },
+        yunxi: { pitch: 0.85, warmth: 4.5, presence: 2.0, presenceFreq: 1800, air: 0.5, noise: 0.68, noiseW: 0.82 },
+        yunyang: { pitch: 0.82, warmth: 5.5, presence: 3.0, presenceFreq: 2100, air: 1.5, noise: 0.58, noiseW: 0.72 },
+        yunjian: { pitch: 0.78, warmth: 7.0, presence: 1.5, presenceFreq: 1450, air: -2.0, noise: 0.64, noiseW: 0.78 },
+        uncle: { pitch: 0.75, warmth: 8.5, presence: -1.0, presenceFreq: 1300, air: -3.5, noise: 0.60, noiseW: 0.74 },
+        bilingual: { pitch: 1.03, warmth: 0, presence: 2.0, presenceFreq: 2900, air: 2.0, noise: 0.667, noiseW: 0.8 }
       };
       const timbre = timbreMap[(profile && profile.id) || 'xiaoxiao'] || timbreMap.xiaoxiao;
-      const effectivePitch = Math.max(0.76, Math.min(1.18, timbre.pitch * (Number(customPitch) || 1.0)));
+      const effectivePitch = Math.max(0.74, Math.min(1.18, timbre.pitch * (Number(customPitch) || 1.0)));
       const speed = Math.max(0.7, Math.min(1.5, Number(rate) || 1.05));
 
-      const cacheKey = `${timbre.pitch}|${effectivePitch.toFixed(2)}|${speed.toFixed(2)}|${clean}`;
+      const cacheKey = `${(profile && profile.id) || 'xiaoxiao'}|${effectivePitch.toFixed(2)}|${speed.toFixed(2)}|${clean}`;
       if (this.localNeuralCache.has(cacheKey)) {
         return this.localNeuralCache.get(cacheKey);
       }
@@ -518,14 +558,12 @@ window.MCP = window.MCP || {};
       const engine = await this.loadLocalNeuralTTS(onProgress);
       const { ort, config, session } = engine;
       const sampleRate = (config.audio && config.audio.sample_rate) || 16000;
-      const noiseScale = (config.inference && config.inference.noise_scale) || 0.667;
+      const noiseScale = timbre.noise || (config.inference && config.inference.noise_scale) || 0.667;
       const baseLenScale = (config.inference && config.inference.length_scale) || 1.0;
-      const noiseW = (config.inference && config.inference.noise_w) || 0.8;
+      const noiseW = timbre.noiseW || (config.inference && config.inference.noise_w) || 0.8;
 
-      // 用 length_scale 反向补偿 pitch 造成的时长变化，保证语速精准自然！
       const lengthScale = (baseLenScale / speed) * effectivePitch;
 
-      // 长句按中文句读分段推理，稳定性最高
       const chunks = clean.length > 55
         ? (clean.match(/[^。！？!?；;，,]+[。！？!?；;，,]?/g) || [clean]).map(s => s.trim()).filter(Boolean)
         : [clean];
@@ -571,20 +609,147 @@ window.MCP = window.MCP || {};
         offset += arr.length;
       });
 
-      const audioBuffer = await this._sculptVoiceBuffer(merged, sampleRate, effectivePitch, timbre.warmth);
+      const audioBuffer = await this._sculptVoiceBuffer(merged, sampleRate, { ...timbre, effectivePitch });
       this.localNeuralCache.set(cacheKey, audioBuffer);
       return audioBuffer;
     }
 
-    /** 云端 AI TTS 合成，返回 AudioBuffer */
+    /** 将 16-bit Signed Linear PCM Base64 直接转为 AudioBuffer（用于 Gemini 原生 TTS） */
+    _pcm16Base64ToAudioBuffer(b64, sampleRate = 24000) {
+      const bin = atob(b64);
+      const sampleCount = Math.floor(bin.length / 2);
+      const float32 = new Float32Array(sampleCount);
+      for (let i = 0; i < sampleCount; i++) {
+        const lo = bin.charCodeAt(i * 2);
+        const hi = bin.charCodeAt(i * 2 + 1);
+        let val = (hi << 8) | lo;
+        if (val >= 0x8000) val -= 0x10000;
+        float32[i] = val / 32768;
+      }
+      const norm = this._normalizePcm(float32, 0.90);
+      const ctx = this.getAudioContext();
+      const buf = ctx.createBuffer(1, norm.length, sampleRate);
+      buf.copyToChannel(norm, 0);
+      return buf;
+    }
+
+    /** 将 Base64 WAV/MP3 解码为 AudioBuffer */
+    async _base64ToAudioBuffer(b64, mimeType) {
+      const mime = String(mimeType || '');
+      if (/pcm|l16/i.test(mime)) {
+        const m = mime.match(/rate=(\d+)/i);
+        return this._pcm16Base64ToAudioBuffer(b64, m ? Number(m[1]) : 24000);
+      }
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const ctx = this.getAudioContext();
+      return ctx.decodeAudioData(bytes.buffer.slice(0));
+    }
+
+    /** 通过絮帧云端后台（Supabase Edge Function）调用真人多音色配音，免填 API Key */
+    async synthesizeCloudProxyTTS(text, profile, rate = 1.02) {
+      const clean = (text || '').replace(/\*/g, '').trim();
+      if (!clean) return null;
+      if (!ns.Cloud || !ns.Cloud.enabled) {
+        throw new Error('云端配音服务尚未配置，可在「接口配置」填写 Gemini 或硅基流动 Key 直接使用真人配音');
+      }
+      const voiceName = (profile && profile.geminiVoice) || 'Aoede';
+      const stylePrompt = (profile && profile.geminiStyle) || '';
+      const cacheKey = `proxy|${voiceName}|${clean}`;
+      if (this.cloudCache.has(cacheKey)) return this.cloudCache.get(cacheKey);
+
+      const data = await ns.Cloud.invokeAI({
+        action: 'tts',
+        text: clean,
+        voiceName,
+        stylePrompt,
+        rate
+      });
+      if (!data.audioBase64) throw new Error('云端配音未返回有效音频');
+      const decoded = await this._base64ToAudioBuffer(data.audioBase64, data.mimeType || 'audio/wav');
+      this.cloudCache.set(cacheKey, decoded);
+      return decoded;
+    }
+
+    /** 直连 Google Gemini TTS（8 个独立真人声优 + 自然口语语气，彻底去 AI 机械味） */
+    async synthesizeGeminiTTS(text, profile, rate, apiConfig) {
+      const clean = (text || '').replace(/\*/g, '').trim();
+      if (!clean) return null;
+      const key = (apiConfig && (apiConfig.geminiKey || apiConfig.ttsKey || '').trim()) || '';
+      if (!key) {
+        throw new Error('请先点击顶部「接口配置」填写 Google Gemini API Key');
+      }
+
+      const voiceName = (apiConfig && apiConfig.ttsVoiceOverride && apiConfig.ttsVoiceOverride.trim()) ||
+        (profile && profile.geminiVoice) ||
+        'Aoede';
+      const stylePrompt = (profile && profile.geminiStyle) || '';
+      const primaryModel = (apiConfig && apiConfig.geminiTtsModel && apiConfig.geminiTtsModel.trim()) || 'gemini-3.8-flash-lite-tts';
+      const models = Array.from(new Set([primaryModel, 'gemini-3.8-flash-tts', 'gemini-2.5-flash-preview-tts']));
+
+      const cacheKey = `gemini|${primaryModel}|${voiceName}|${clean}`;
+      if (this.cloudCache.has(cacheKey)) return this.cloudCache.get(cacheKey);
+
+      const promptText = stylePrompt
+        ? `请按以下声音气质，用自然松弛、像真人说话一样的中文直接朗读引号内的正文，不要额外添加任何字词（${stylePrompt}）：\n「${clean}」`
+        : clean;
+
+      let lastErr = '';
+      for (const model of models) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName }
+                }
+              }
+            }
+          })
+        });
+        if (res.status === 404) {
+          lastErr = `模型 ${model} 暂不可用`;
+          continue;
+        }
+        if (!res.ok) {
+          let errText = '';
+          try { errText = await res.text(); } catch (e) { /* ignore */ }
+          throw new Error(`Gemini 配音请求失败 (${res.status}): ${errText.slice(0, 150)}`);
+        }
+        const data = await res.json();
+        const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+        const audioPart = parts.find(p => p && p.inlineData && p.inlineData.data);
+        if (!audioPart) throw new Error('Gemini 未返回有效音频数据');
+        const mime = audioPart.inlineData.mimeType || 'audio/L16;rate=24000';
+        const decoded = await this._base64ToAudioBuffer(audioPart.inlineData.data, mime);
+        this.cloudCache.set(cacheKey, decoded);
+        return decoded;
+      }
+      throw new Error(lastErr || '没有可用的 Gemini 配音模型');
+    }
+
+    /** 云端 AI TTS 合成，返回 AudioBuffer（支持云端托管 / Gemini 真人声 / 硅基流动 CosyVoice2 / 微软 Azure / OpenAI） */
     async synthesizeCloudTTS(text, profile, rate, apiConfig) {
       const clean = (text || '').replace(/\*/g, '').trim();
       if (!clean) return null;
+
+      const provider = (apiConfig && apiConfig.ttsProvider) || 'gemini';
+      if (provider === 'cloud-proxy' || (!apiConfig?.ttsKey && !apiConfig?.geminiKey && ns.Cloud && ns.Cloud.enabled)) {
+        return this.synthesizeCloudProxyTTS(clean, profile, rate);
+      }
+      if (provider === 'gemini') {
+        return this.synthesizeGeminiTTS(clean, profile, rate, apiConfig);
+      }
       if (!apiConfig || !apiConfig.ttsKey) {
-        throw new Error('请先点击顶部「AI 引擎」填写云端 TTS API Key');
+        throw new Error('请先点击顶部「接口配置」填写云端配音 API Key');
       }
 
-      const provider = apiConfig.ttsProvider || 'siliconflow';
       const endpoint = (apiConfig.ttsEndpoint || '').trim();
       const model = (apiConfig.ttsModel || '').trim();
       const voiceId = (apiConfig.ttsVoiceOverride || '').trim() ||

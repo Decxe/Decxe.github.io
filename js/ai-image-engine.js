@@ -1,7 +1,7 @@
 /* ==========================================================================
-   秒成片 · AI 分镜自动生图引擎（含免费自动中译英视觉提示词增强 & 防限流重试）
-   支持：免 Key 公益生图试玩 (Pollinations)、硅基流动 (Kolors/FLUX)、
-   智谱清言 (CogView)、OpenAI 及任意兼容 /images/generations 接口
+   絮帧 · AI 分镜自动生图引擎
+   支持：絮帧云端托管生图（省额度 0.5K）、Google Gemini Nano Banana 2 (0.5K/1K)、
+   硅基流动 (Kolors)、智谱清言 (CogView)、OpenAI 及免 Key 公益兜底
    ========================================================================== */
 
 window.MCP = window.MCP || {};
@@ -10,15 +10,22 @@ window.MCP = window.MCP || {};
   'use strict';
 
   const IMAGE_PROVIDERS = {
-    pollinations: {
-      name: '公益免费 AI 生图（免 Key · 自动中译英）',
+    cloud: {
+      name: '絮帧云端 AI 生图（Nano Banana · 省额度 0.5K 托管）',
       needsKey: false,
-      prefersEnglish: true,
-      endpoint: 'https://image.pollinations.ai/prompt/',
-      model: ''
+      prefersEnglish: false,
+      endpoint: '',
+      model: 'gemini-3.1-flash-image-preview'
+    },
+    gemini: {
+      name: 'Google Gemini · Nano Banana 2（省额度 0.5K 推荐）',
+      needsKey: true,
+      prefersEnglish: false,
+      endpoint: 'https://generativelanguage.googleapis.com/v1beta/models/',
+      model: 'gemini-3.1-flash-image-preview'
     },
     siliconflow: {
-      name: '硅基流动 SiliconFlow（国内直连 · 中文原画推荐）',
+      name: '硅基流动 SiliconFlow（国内直连 · 中文原画）',
       needsKey: true,
       prefersEnglish: false,
       endpoint: 'https://api.siliconflow.cn/v1/images/generations',
@@ -37,6 +44,13 @@ window.MCP = window.MCP || {};
       prefersEnglish: true,
       endpoint: 'https://api.openai.com/v1/images/generations',
       model: 'dall-e-3'
+    },
+    pollinations: {
+      name: '公益免费生图（免 Key 兜底 · 自动中译英）',
+      needsKey: false,
+      prefersEnglish: true,
+      endpoint: 'https://image.pollinations.ai/prompt/',
+      model: ''
     }
   };
 
@@ -303,11 +317,13 @@ window.MCP = window.MCP || {};
         styleObj,
         consistencyAnchor,
         ratio,
+        imageResolution = '0.5K',
         apiConfig,
         seed
       } = opts;
 
-      const provider = (apiConfig && apiConfig.imgProvider) || 'pollinations';
+      const provider = (apiConfig && apiConfig.imgProvider) ||
+        (ns.Cloud && ns.Cloud.enabled ? 'cloud' : (apiConfig && apiConfig.geminiKey ? 'gemini' : 'pollinations'));
       const provMeta = IMAGE_PROVIDERS[provider] || IMAGE_PROVIDERS.pollinations;
       const sizeStr = mapRatioToImageSize(ratio, provider);
       const [wStr, hStr] = sizeStr.split('x');
@@ -319,6 +335,88 @@ window.MCP = window.MCP || {};
       } else {
         const zhRaw = this.buildChinesePrompt(sourceText, styleObj, consistencyAnchor, ratio);
         finalPrompt = (await this.optimizePromptWithLLM(zhRaw, apiConfig, false)) || zhRaw;
+      }
+
+      // 1. 絮帧云端托管生图（Supabase Edge Function -> Nano Banana 2 0.5K 省额度档）
+      if (provider === 'cloud') {
+        if (!ns.Cloud || !ns.Cloud.enabled) {
+          throw new Error('云端 AI 服务尚未绑定 Supabase，请先在「接口配置」填入 Gemini Key 或切换其他生图引擎');
+        }
+        const safeRes = imageResolution === '1K' ? '1K' : '0.5K';
+        const data = await ns.Cloud.invokeAI({
+          action: 'image',
+          prompt: finalPrompt,
+          aspectRatio: ratio || '9:16',
+          imageSize: safeRes
+        });
+        if (!data.imageBase64) throw new Error('云端生图未返回有效图片');
+        const blobUrl = base64ToBlobUrl(data.imageBase64);
+        const decoded = await decodeImageElement(blobUrl);
+        return {
+          type: 'image',
+          url: decoded.url,
+          thumbUrl: decoded.url,
+          name: '云端生图 · ' + (sceneText || '').replace(/\*/g, '').slice(0, 8),
+          el: decoded.img,
+          aiPrompt: finalPrompt,
+          quotaRemaining: data.quotaRemaining
+        };
+      }
+
+      // 2. 直连 Google Gemini Nano Banana 2（默认 0.5K 512px 省额度档，中文原生理解极强）
+      if (provider === 'gemini') {
+        const key = (apiConfig && (apiConfig.geminiKey || apiConfig.imgKey || '').trim()) || '';
+        if (!key) {
+          throw new Error('请先点击顶部「接口配置」填写 Google Gemini API Key');
+        }
+        const primaryModel = (apiConfig && apiConfig.imgModel && apiConfig.imgModel.trim()) || 'gemini-3.1-flash-image-preview';
+        const candidates = Array.from(new Set([primaryModel, 'gemini-2.5-flash-image']));
+        const safeRatio = ['9:16', '16:9', '3:4', '4:3', '1:1'].includes(ratio) ? ratio : '9:16';
+        const safeSize = imageResolution === '1K' ? '1K' : '0.5K';
+
+        let lastErr = '';
+        for (const model of candidates) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+          const imageConfig = { aspectRatio: safeRatio };
+          if (/3\.1|nano-banana/i.test(model)) {
+            imageConfig.imageSize = safeSize;
+          }
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: finalPrompt }] }],
+              generationConfig: {
+                responseModalities: ['IMAGE'],
+                imageConfig
+              }
+            })
+          });
+          if (res.status === 404) {
+            lastErr = `生图模型 ${model} 暂不可用`;
+            continue;
+          }
+          if (!res.ok) {
+            let errTxt = '';
+            try { errTxt = await res.text(); } catch (e) { /* ignore */ }
+            throw new Error(`Gemini 生图报错 (${res.status}): ${errTxt.slice(0, 160)}`);
+          }
+          const data = await res.json();
+          const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+          const imgPart = parts.find(p => p && p.inlineData && p.inlineData.data);
+          if (!imgPart) throw new Error('Gemini 未返回有效图片（可能触发内容审核，请微调画面词）');
+          const blobUrl = base64ToBlobUrl(imgPart.inlineData.data);
+          const decoded = await decodeImageElement(blobUrl);
+          return {
+            type: 'image',
+            url: decoded.url,
+            thumbUrl: decoded.url,
+            name: `NanoBanana · ${(sceneText || '').replace(/\*/g, '').slice(0, 8)}`,
+            el: decoded.img,
+            aiPrompt: finalPrompt
+          };
+        }
+        throw new Error(lastErr || '没有可用的 Gemini 生图模型');
       }
 
       if (provider === 'pollinations') {
@@ -343,7 +441,7 @@ window.MCP = window.MCP || {};
       // 专业中文/多语生图 API（硅基流动 / 智谱 / OpenAI 兼容）
       const key = apiConfig && (apiConfig.imgKey || apiConfig.ttsKey);
       if (!key) {
-        throw new Error('请先点击顶部「AI 引擎」填写 AI 生图 API Key，或切换为「公益免费 AI 生图（免 Key）」');
+        throw new Error('请先点击顶部「接口配置」填写生图 API Key，或切换为免 Key 引擎');
       }
 
       const endpoint = (apiConfig && apiConfig.imgEndpoint && apiConfig.imgEndpoint.trim()) || provMeta.endpoint;

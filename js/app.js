@@ -1,7 +1,7 @@
 /* ==========================================================================
-   秒成片 · 主控应用逻辑
-   集成：账号登录注册门禁、按账号隔离的多项目草稿箱、撤销/重做、高清封面导出、
-   动态导图 + AI 分镜生图 + 免费中文神经配音 MP4 导出
+   絮帧 · 主控应用逻辑
+   集成：云端/本机双模账号认证、跨设备项目云同步、撤销/重做、高清封面导出、
+   动态导图 + Nano Banana 0.5K 省额度生图 + 8 种真人感配音 MP4 导出
    ========================================================================== */
 
 (function (ns) {
@@ -10,35 +10,50 @@
   const API_STORAGE_KEY = 'mcp_studio_api_v2';
 
   const TPL = ns.TEMPLATES;
+  const cloud = ns.Cloud;
   const auth = new ns.AuthManager();
   const audioEngine = new ns.AudioEngine();
   const aiImageEngine = new ns.AIImageEngine();
   const renderer = new ns.VideoRenderer();
 
   function loadApiConfig() {
-    try {
-      const raw = localStorage.getItem(API_STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch (e) { /* ignore */ }
-    return {
-      imgProvider: 'pollinations',
+    const cloudOn = !!(cloud && cloud.enabled);
+    const defaults = {
+      geminiKey: '',
+      geminiTtsModel: 'gemini-3.8-flash-lite-tts',
+      geminiImgModel: 'gemini-3.1-flash-image-preview',
+      imgProvider: cloudOn ? 'cloud' : 'pollinations',
       imgEndpoint: '',
-      imgModel: '',
+      imgModel: cloudOn ? 'gemini-3.1-flash-image-preview' : '',
       imgKey: '',
-      ttsProvider: 'siliconflow',
-      ttsEndpoint: 'https://api.siliconflow.cn/v1/audio/speech',
-      ttsModel: 'FunAudioLLM/CosyVoice2-0.5B',
+      ttsProvider: cloudOn ? 'cloud-proxy' : 'gemini',
+      ttsEndpoint: '',
+      ttsModel: 'gemini-3.8-flash-lite-tts',
       ttsKey: '',
       ttsVoiceOverride: '',
       llmEndpoint: 'https://api.siliconflow.cn/v1/chat/completions',
       llmModel: 'Qwen/Qwen2.5-7B-Instruct',
       llmKey: ''
     };
+    try {
+      const raw = localStorage.getItem(API_STORAGE_KEY);
+      if (raw) return { ...defaults, ...JSON.parse(raw) };
+    } catch (e) { /* ignore */ }
+    return defaults;
+  }
+
+  function hasCloudTtsReady(cfg) {
+    if (cloud && cloud.enabled) return true;
+    const c = cfg || {};
+    if ((c.ttsProvider === 'gemini' || !c.ttsProvider) && (c.geminiKey || c.ttsKey)) return true;
+    return !!c.ttsKey;
   }
 
   function createDefaultState(projectName, watermarkNick) {
     const t = TPL.SCRIPT_TEMPLATES['infographic-demo'];
-    const scenes = TPL.smartSplitScript(t.script, 1.05);
+    const scenes = TPL.smartSplitScript(t.script, 1.02);
+    const apiCfg = loadApiConfig();
+    const defaultTtsMode = hasCloudTtsReady(apiCfg) ? 'cloud' : 'browser';
     return {
       projectId: 'proj_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       projectName: projectName || '新建讲解短片',
@@ -51,12 +66,13 @@
       activeSceneIdx: 0,
 
       imageStyleId: 'cinematic',
+      imageResolution: '0.5K',
       consistencyAnchor: t.consistencyAnchor || '',
 
-      ttsMode: 'browser',
+      ttsMode: defaultTtsMode,
       voiceId: t.voiceId,
       sysVoiceOverride: 'auto',
-      voiceRate: 1.05,
+      voiceRate: 1.02,
       voicePitch: 1.0,
       voiceVolume: 100,
       bgmId: t.bgmId,
@@ -79,10 +95,10 @@
       subheadline: t.subheadline,
       showWaveform: true,
       showWatermark: true,
-      watermarkText: watermarkNick ? `@${watermarkNick}` : '@秒成片',
+      watermarkText: watermarkNick ? `@${watermarkNick}` : '@絮帧',
       showSafeGuide: false,
 
-      apiConfig: loadApiConfig()
+      apiConfig: apiCfg
     };
   }
 
@@ -451,11 +467,28 @@
     requestAnimationFrame(() => updateCanvasResolutionAndLayout());
   }
 
+  function updateCloudStatusUI() {
+    const isCloud = auth.isCloud;
+    const note = $('auth-privacy-note');
+    if (note) {
+      note.textContent = isCloud
+        ? '云端账号已启用 · 手机与电脑登录同一账号自动同步项目'
+        : '当前为本机保存模式 · 接入云端后台后支持跨设备登录互通';
+    }
+    const pill = $('cloud-sync-pill');
+    const txt = $('cloud-sync-text');
+    if (pill && txt) {
+      pill.classList.toggle('online', isCloud);
+      txt.textContent = isCloud ? '云端互联' : '本机保存';
+    }
+  }
+
   function updateFirstVisitHint() {
     const tip = $('auth-first-tip');
     if (tip) {
-      tip.classList.toggle('hidden', auth.getUserCount() > 0);
+      tip.classList.toggle('hidden', auth.isCloud || auth.getUserCount() > 0);
     }
+    updateCloudStatusUI();
   }
 
   function handleLogout() {
@@ -486,6 +519,9 @@
     $('form-login').addEventListener('submit', async e => {
       e.preventDefault();
       showAuthError('login-error', '');
+      const submitBtn = $('btn-login-submit');
+      const oldText = submitBtn ? submitBtn.textContent : '登录';
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '登录中...'; }
       try {
         const user = await auth.login({
           account: $('login-account').value,
@@ -496,12 +532,17 @@
         showToast(`欢迎回来，${user.nickname}`, 'success');
       } catch (err) {
         showAuthError('login-error', err.message || '登录失败');
+      } finally {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
       }
     });
 
     $('form-register').addEventListener('submit', async e => {
       e.preventDefault();
       showAuthError('register-error', '');
+      const submitBtn = $('btn-register-submit');
+      const oldText = submitBtn ? submitBtn.textContent : '注册并进入工作台';
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '注册中...'; }
       try {
         const user = await auth.register({
           account: $('reg-account').value,
@@ -510,9 +551,11 @@
           confirmPassword: $('reg-confirm').value
         });
         enterStudioForUser(user);
-        showToast(`注册成功，欢迎加入秒成片，${user.nickname}！`, 'success');
+        showToast(`注册成功，欢迎加入絮帧，${user.nickname}！`, 'success');
       } catch (err) {
         showAuthError('register-error', err.message || '注册失败');
+      } finally {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
       }
     });
   }
@@ -713,7 +756,7 @@
           }
         })
         .catch(() => {});
-    } else if (state.ttsMode === 'cloud' && state.apiConfig && state.apiConfig.ttsKey) {
+    } else if (state.ttsMode === 'cloud' && hasCloudTtsReady(state.apiConfig)) {
       audioEngine
         .synthesizeCloudTTS(scene.text, profile, state.voiceRate, state.apiConfig)
         .then(buf => {
@@ -873,6 +916,7 @@
         styleObj,
         consistencyAnchor: state.consistencyAnchor,
         ratio: state.ratio,
+        imageResolution: state.imageResolution || '0.5K',
         apiConfig: state.apiConfig
       });
       sc.media = media;
@@ -882,7 +926,8 @@
       }
       renderSceneList();
       jumpToScene(idx);
-      showToast(`镜 ${idx + 1} 配图已生成`, 'success');
+      const qNote = typeof media.quotaRemaining === 'number' ? `（今日剩余 ${media.quotaRemaining} 张）` : '';
+      showToast(`镜 ${idx + 1} 配图已生成${qNote}`, 'success');
     } catch (err) {
       showToast(`镜 ${idx + 1} 生图失败：${err.message}`, 'error');
     } finally {
@@ -904,9 +949,15 @@
       return;
     }
 
-    const provider = (state.apiConfig && state.apiConfig.imgProvider) || 'pollinations';
+    const provider = (state.apiConfig && state.apiConfig.imgProvider) ||
+      (cloud && cloud.enabled ? 'cloud' : 'pollinations');
     const providerMeta = ns.IMAGE_PROVIDERS[provider];
-    const hasKey = !!(state.apiConfig && (state.apiConfig.imgKey || state.apiConfig.ttsKey));
+    const hasKey = !!(state.apiConfig && (state.apiConfig.geminiKey || state.apiConfig.imgKey || state.apiConfig.ttsKey));
+    if (provider === 'cloud' && !(cloud && cloud.enabled)) {
+      showToast('云端托管尚未配置，请先在「接口配置」填入 Gemini Key 或切换其他生图引擎', 'error');
+      openApiModal();
+      return;
+    }
     if (providerMeta && providerMeta.needsKey && !hasKey) {
       showToast(`当前生图引擎需要 API Key，请先在「接口配置」中填写`, 'error');
       openApiModal();
@@ -941,6 +992,7 @@
           styleObj,
           consistencyAnchor: state.consistencyAnchor,
           ratio: state.ratio,
+          imageResolution: state.imageResolution || '0.5K',
           apiConfig: state.apiConfig,
           seed: baseSeed + i
         });
@@ -1415,7 +1467,11 @@
     document.querySelectorAll('.tpl-pill').forEach(p => {
       p.classList.toggle('active', p.dataset.template === state.activeTemplate);
     });
+    document.querySelectorAll('#img-res-segment .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.imgRes === (state.imageResolution || '0.5K'));
+    });
 
+    updateCloudStatusUI();
     updateRenderModeUI();
     updateApiStatusBadge();
     renderImageStyleGrid();
@@ -1429,6 +1485,42 @@
     updateCanvasResolutionAndLayout();
   }
 
+  function updateVoiceDiversityBanner() {
+    const box = $('voice-diversity-tip');
+    const txt = $('voice-diversity-text');
+    const btn = $('btn-unlock-real-voice');
+    if (!box || !txt) return;
+
+    if (state.ttsMode === 'custom') {
+      box.classList.add('hidden');
+      return;
+    }
+    if (state.ttsMode === 'cloud') {
+      if (hasCloudTtsReady(state.apiConfig)) {
+        box.classList.add('hidden');
+      } else {
+        txt.textContent = '填入 Google Gemini 或硅基流动 Key 后，8 种音色将切换为完全不同的真人声优。';
+        if (btn) btn.textContent = '去配置';
+        box.classList.remove('hidden');
+      }
+      return;
+    }
+    if (state.ttsMode === 'local-neural') {
+      txt.textContent = '离线模式共用单个 19MB 轻量化声底（通过声学塑形区分），追求真实多声优请切「AI 真人声」。';
+      if (btn) btn.textContent = '开启真人声';
+      box.classList.remove('hidden');
+      return;
+    }
+    const info = audioEngine.getBrowserVoiceDiversityInfo();
+    if (info.isLimited) {
+      txt.textContent = `当前浏览器仅提供 ${info.totalZh} 个系统机械声，因此多个音色听起来相近；开启「AI 真人声」即可解锁 8 种自然真人声优。`;
+      if (btn) btn.textContent = '开启真人声';
+      box.classList.remove('hidden');
+    } else {
+      box.classList.add('hidden');
+    }
+  }
+
   function updateTtsModeVisibility() {
     const mode = state.ttsMode;
     $('voice-selector-card').classList.toggle('hidden', mode === 'custom');
@@ -1436,29 +1528,35 @@
     $('system-voice-override-box').classList.toggle('hidden', mode !== 'browser');
 
     const hintMap = {
-      browser: '预览使用系统语音零延迟朗读，导出成片默认自动调用本站 19MB 中文神经网络模型将人声直接写入 MP4。',
-      'local-neural': '预览与导出均直接使用本站内置 19MB 中文神经网络真声（免 Key、首次加载后永久缓存）。',
-      cloud: '调用硅基流动 / OpenAI / Azure 合成播音级高清配音，自动对齐时长并混入 MP4。',
+      cloud: hasCloudTtsReady(state.apiConfig)
+        ? '已就绪：8 种音色均由独立真人声优（Gemini 3.8 / CosyVoice2 / 云端托管）合成，带自然呼吸与语气，直接写入 MP4。'
+        : '点击顶部「接口配置」填入 Gemini Key（或硅基流动 Key），立刻解锁 8 种独立真人感声优，彻底告别机械音。',
+      browser: '免费即时试听（若用 Edge 浏览器可自动调用微软免费自然中文声库）；导出成片时默认写入中文配音。',
+      'local-neural': '纯离线模式：完全在浏览器本地运行 19MB 中文模型，无需任何 API Key 或网络。',
       custom: '用麦克风现场配音或导入本地 MP3/WAV 旁白，自动与背景音乐混音写入导出的视频。'
     };
     $('tts-mode-hint').textContent = hintMap[mode] || '';
+    updateVoiceDiversityBanner();
   }
 
   function updateApiStatusBadge() {
     const cfg = state.apiConfig || {};
-    const hasAnyKey = !!(cfg.ttsKey || cfg.imgKey || cfg.llmKey);
+    const hasAnyKey = !!(cfg.geminiKey || cfg.ttsKey || cfg.imgKey || cfg.llmKey || (cloud && cloud.enabled));
     const hasLlm = !!((cfg.llmKey || cfg.ttsKey || cfg.imgKey) && cfg.llmEndpoint);
     $('api-status-dot').classList.toggle('connected', hasAnyKey);
     $('llm-mode-badge').textContent = hasLlm ? '云端大模型' : '内置生成';
 
-    const imgProv = cfg.imgProvider || 'pollinations';
+    const imgProv = cfg.imgProvider || (cloud && cloud.enabled ? 'cloud' : 'pollinations');
     const provNames = {
-      pollinations: '免 Key 公益引擎',
-      siliconflow: cfg.imgKey || cfg.ttsKey ? '硅基流动已就绪' : '硅基流动 (待填Key)',
-      zhipu: cfg.imgKey || cfg.ttsKey ? '智谱已就绪' : '智谱 (待填Key)',
-      openai: cfg.imgKey || cfg.ttsKey ? 'OpenAI 已就绪' : 'OpenAI (待填Key)'
+      cloud: (cloud && cloud.enabled) ? '云端 Nano Banana · 0.5K' : '云端未绑定',
+      gemini: (cfg.geminiKey || cfg.imgKey) ? 'Nano Banana 2 · 省额度' : 'Gemini (待填Key)',
+      siliconflow: (cfg.imgKey || cfg.ttsKey) ? '硅基流动已就绪' : '硅基流动 (待填Key)',
+      zhipu: (cfg.imgKey || cfg.ttsKey) ? '智谱已就绪' : '智谱 (待填Key)',
+      openai: (cfg.imgKey || cfg.ttsKey) ? 'OpenAI 已就绪' : 'OpenAI (待填Key)',
+      pollinations: '免 Key 公益兜底'
     };
-    $('img-provider-badge').textContent = provNames[imgProv] || '免 Key 公益引擎';
+    $('img-provider-badge').textContent = provNames[imgProv] || '免 Key 公益兜底';
+    updateVoiceDiversityBanner();
   }
 
   /* ========================================================================
@@ -1572,7 +1670,7 @@
       const dataUrl = renderer.exportCoverPNG(state, currentTime);
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = `秒成片封面_${state.ratio.replace(':', 'x')}_${Date.now()}.png`;
+      a.download = `絮帧封面_${state.ratio.replace(':', 'x')}_${Date.now()}.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1588,7 +1686,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `秒成片字幕_${Date.now()}.srt`;
+    a.download = `絮帧字幕_${Date.now()}.srt`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1645,8 +1743,9 @@
   }
 
   async function runVideoExport() {
-    if (state.ttsMode === 'cloud' && (!state.apiConfig || !state.apiConfig.ttsKey)) {
-      showToast('请先在顶部「接口配置」中填写云端 TTS API Key', 'error');
+    if (state.ttsMode === 'cloud' && !hasCloudTtsReady(state.apiConfig)) {
+      showToast('请先在顶部「接口配置」中填写 Gemini 或云端 TTS API Key', 'error');
+      openApiModal();
       return;
     }
 
@@ -1695,7 +1794,7 @@
       vid.load();
 
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-      const filename = `秒成片_${state.ratio.replace(':', 'x')}_${stamp}.${result.ext}`;
+      const filename = `絮帧_${state.ratio.replace(':', 'x')}_${stamp}.${result.ext}`;
       const dlBtn = $('btn-download-video');
       dlBtn.href = result.url;
       dlBtn.download = filename;
@@ -1734,6 +1833,8 @@
      扩展接口配置弹窗
      ======================================================================== */
   const TTS_PROVIDER_DEFAULTS = {
+    'cloud-proxy': { endpoint: '', model: 'gemini-3.8-flash-lite-tts' },
+    gemini: { endpoint: '', model: 'gemini-3.8-flash-lite-tts' },
     siliconflow: { endpoint: 'https://api.siliconflow.cn/v1/audio/speech', model: 'FunAudioLLM/CosyVoice2-0.5B' },
     openai: { endpoint: 'https://api.openai.com/v1/audio/speech', model: 'tts-1' },
     azure: { endpoint: '', model: 'eastasia' },
@@ -1742,12 +1843,16 @@
 
   function openApiModal() {
     const cfg = state.apiConfig || loadApiConfig();
-    $('api-img-provider').value = cfg.imgProvider || 'pollinations';
+    $('api-gemini-key').value = cfg.geminiKey || '';
+    $('api-gemini-tts-model').value = cfg.geminiTtsModel || 'gemini-3.8-flash-lite-tts';
+    $('api-gemini-img-model').value = cfg.geminiImgModel || 'gemini-3.1-flash-image-preview';
+
+    $('api-img-provider').value = cfg.imgProvider || (cloud && cloud.enabled ? 'cloud' : 'pollinations');
     $('api-img-model').value = cfg.imgModel || '';
     $('api-img-endpoint').value = cfg.imgEndpoint || '';
     $('api-img-key').value = cfg.imgKey || '';
 
-    $('api-tts-provider').value = cfg.ttsProvider || 'siliconflow';
+    $('api-tts-provider').value = cfg.ttsProvider || (cloud && cloud.enabled ? 'cloud-proxy' : 'gemini');
     $('api-tts-model').value = cfg.ttsModel || '';
     $('api-tts-endpoint').value = cfg.ttsEndpoint || '';
     $('api-tts-key').value = cfg.ttsKey || '';
@@ -1759,13 +1864,35 @@
   }
 
   function collectApiModalConfig() {
+    const geminiKey = $('api-gemini-key').value.trim();
+    const geminiTtsModel = $('api-gemini-tts-model').value.trim() || 'gemini-3.8-flash-lite-tts';
+    const geminiImgModel = $('api-gemini-img-model').value.trim() || 'gemini-3.1-flash-image-preview';
+    let imgProvider = $('api-img-provider').value;
+    let ttsProvider = $('api-tts-provider').value;
+    let imgModel = $('api-img-model').value.trim();
+    let ttsModel = $('api-tts-model').value.trim();
+
+    if (geminiKey) {
+      if ((imgProvider === 'pollinations' || (imgProvider === 'cloud' && !(cloud && cloud.enabled))) && !$('api-img-key').value.trim()) {
+        imgProvider = 'gemini';
+        imgModel = geminiImgModel;
+      }
+      if ((ttsProvider === 'cloud-proxy' && !(cloud && cloud.enabled)) || (ttsProvider === 'gemini' && !ttsModel)) {
+        ttsProvider = 'gemini';
+        ttsModel = geminiTtsModel;
+      }
+    }
+
     return {
-      imgProvider: $('api-img-provider').value,
-      imgModel: $('api-img-model').value.trim(),
+      geminiKey,
+      geminiTtsModel,
+      geminiImgModel,
+      imgProvider,
+      imgModel,
       imgEndpoint: $('api-img-endpoint').value.trim(),
       imgKey: $('api-img-key').value.trim(),
-      ttsProvider: $('api-tts-provider').value,
-      ttsModel: $('api-tts-model').value.trim(),
+      ttsProvider,
+      ttsModel,
       ttsEndpoint: $('api-tts-endpoint').value.trim(),
       ttsKey: $('api-tts-key').value.trim(),
       ttsVoiceOverride: $('api-tts-voice-override').value.trim(),
@@ -1858,8 +1985,26 @@
       state.consistencyAnchor = e.target.value;
       scheduleSaveProject();
     });
+    document.querySelectorAll('#img-res-segment .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.imageResolution = btn.dataset.imgRes || '0.5K';
+        document.querySelectorAll('#img-res-segment .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+        scheduleSaveProject();
+      });
+    });
     $('btn-ai-gen-all').addEventListener('click', generateAllSceneAIImages);
     $('btn-open-img-api').addEventListener('click', openApiModal);
+    $('btn-unlock-real-voice').addEventListener('click', () => {
+      if (hasCloudTtsReady(state.apiConfig)) {
+        state.ttsMode = 'cloud';
+        document.querySelectorAll('#tts-mode-segment .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.ttsMode === 'cloud'));
+        updateTtsModeVisibility();
+        scheduleSaveProject();
+        showToast('已切换为 8 种独立真人配音', 'success');
+      } else {
+        openApiModal();
+      }
+    });
 
     // 左侧三步标签切换
     document.querySelectorAll('.editor-tab').forEach(tab => {
@@ -1948,8 +2093,8 @@
         document.querySelectorAll('#tts-mode-segment .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
         updateTtsModeVisibility();
         scheduleSaveProject();
-        if (state.ttsMode === 'cloud' && (!state.apiConfig || !state.apiConfig.ttsKey)) {
-          showToast('提示：请先在顶部「接口配置」填写云端 TTS Key');
+        if (state.ttsMode === 'cloud' && !hasCloudTtsReady(state.apiConfig)) {
+          showToast('请先在顶部「接口配置」填入 Gemini 或硅基流动 Key 解锁真人配音');
         }
       });
     });
@@ -2295,14 +2440,25 @@
     $('btn-save-api').addEventListener('click', () => {
       state.apiConfig = collectApiModalConfig();
       localStorage.setItem(API_STORAGE_KEY, JSON.stringify(state.apiConfig));
+      if (hasCloudTtsReady(state.apiConfig) && state.ttsMode === 'browser') {
+        state.ttsMode = 'cloud';
+        document.querySelectorAll('#tts-mode-segment .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.ttsMode === 'cloud'));
+      }
+      updateTtsModeVisibility();
       updateApiStatusBadge();
       $('api-modal').classList.add('hidden');
-      showToast('接口配置已保存', 'success');
+      showToast(
+        state.apiConfig.geminiKey
+          ? 'Gemini 已配置，已自动开启真人多音色配音与 0.5K 省额度生图'
+          : '接口配置已保存',
+        'success'
+      );
     });
     $('btn-clear-api').addEventListener('click', () => {
       localStorage.removeItem(API_STORAGE_KEY);
       state.apiConfig = loadApiConfig();
       openApiModal();
+      updateTtsModeVisibility();
       updateApiStatusBadge();
       showToast('已清除本地接口配置');
     });
@@ -2310,10 +2466,10 @@
       const cfg = collectApiModalConfig();
       const vp = TPL.VOICE_PROFILES.find(v => v.id === state.voiceId) || TPL.VOICE_PROFILES[0];
       try {
-        showToast('正在测试云端配音...');
-        const buf = await audioEngine.synthesizeCloudTTS('秒成片云端音色连接成功，声音清晰自然！', vp, 1.0, cfg);
+        showToast(`正在试听真人音色「${vp.name}」...`);
+        const buf = await audioEngine.synthesizeCloudTTS(`你好，我是${vp.name}。絮帧真人配音已连接成功，声音自然清晰。`, vp, 1.0, cfg);
         audioEngine.playBuffer(buf, 1.0);
-        showToast('测试成功，已播放云端语音', 'success');
+        showToast('试听成功，已播放真人感配音', 'success');
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -2321,19 +2477,27 @@
   }
 
   /* ========================================================================
-     启动引导：检查登录状态，未登录则拦截显示登录/注册门禁页
+     启动引导：恢复云端或本地会话，未登录则显示独立登录/注册门禁页
      ======================================================================== */
-  audioEngine.onVoicesLoaded = voices => populateSystemVoiceSelect(voices);
+  audioEngine.onVoicesLoaded = voices => {
+    populateSystemVoiceSelect(voices);
+    updateVoiceDiversityBanner();
+  };
   populateSystemVoiceSelect(audioEngine.systemVoices.length ? audioEngine.systemVoices : []);
 
   bindAuthEvents();
   updateFirstVisitHint();
 
-  const existingUser = auth.getUser();
-  if (existingUser) {
-    enterStudioForUser(existingUser);
-  } else {
-    $('auth-screen').classList.remove('hidden');
-    $('studio-shell').classList.add('hidden');
-  }
+  (async function boot() {
+    const existingUser = await auth.restore();
+    if (existingUser) {
+      if (auth.isCloud) {
+        await auth.syncFromCloud();
+      }
+      enterStudioForUser(existingUser);
+    } else {
+      $('auth-screen').classList.remove('hidden');
+      $('studio-shell').classList.add('hidden');
+    }
+  })();
 })(window.MCP);

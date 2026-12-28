@@ -1,5 +1,5 @@
 /* ==========================================================================
-   秒成片 · 高清 Canvas 视频渲染引擎 + 样片同款动态信息图引擎 + MP4/SRT 导出
+   絮帧 · 高清 Canvas 视频渲染引擎 + 动态信息图引擎 + MP4/SRT 导出
    ========================================================================== */
 
 window.MCP = window.MCP || {};
@@ -1470,6 +1470,7 @@ window.MCP = window.MCP || {};
 
       const sceneVoiceBuffers = [];
       let hasVoiceAudio = false;
+      const useCloudTts = state.ttsMode === 'cloud' || state.ttsMode === 'cloud-proxy';
       const useLocalNeural =
         state.ttsMode === 'local-neural' ||
         (state.ttsMode === 'browser' && browserAudioMode === 'local-neural');
@@ -1481,7 +1482,7 @@ window.MCP = window.MCP || {};
         });
         for (let i = 0; i < scenes.length; i++) {
           if (signal && signal.aborted) throw new Error('ABORTED');
-          report(16 + (i / scenes.length) * 16, `正在合成免费 AI 中文配音 (${i + 1}/${scenes.length})...`);
+          report(16 + (i / scenes.length) * 16, `正在合成离线中文配音 (${i + 1}/${scenes.length})...`);
           const buf = await audioEngine.synthesizeLocalNeuralTTS(
             scenes[i].text,
             profile,
@@ -1492,16 +1493,17 @@ window.MCP = window.MCP || {};
           sceneVoiceBuffers.push(buf);
           if (buf && buf.duration) {
             hasVoiceAudio = true;
-            // 音画精准对齐：以真实合成的语音时长为准（+0.45s 自然换气留白），绝不吞字！
             scenes[i].duration = Math.max(2.0, Math.round((buf.duration + 0.45) * 10) / 10);
           }
         }
-      } else if (state.ttsMode === 'cloud') {
+      } else if (useCloudTts) {
         const profile = ns.TEMPLATES.VOICE_PROFILES.find(v => v.id === state.voiceId) || ns.TEMPLATES.VOICE_PROFILES[0];
         for (let i = 0; i < scenes.length; i++) {
           if (signal && signal.aborted) throw new Error('ABORTED');
-          report((i / scenes.length) * 28, `正在合成云端 AI 配音 (${i + 1}/${scenes.length})...`);
-          const buf = await audioEngine.synthesizeCloudTTS(scenes[i].text, profile, state.voiceRate, state.apiConfig);
+          report((i / scenes.length) * 28, `正在合成真人感 AI 配音 (${i + 1}/${scenes.length})...`);
+          const buf = state.ttsMode === 'cloud-proxy'
+            ? await audioEngine.synthesizeCloudProxyTTS(scenes[i].text, profile, state.voiceRate)
+            : await audioEngine.synthesizeCloudTTS(scenes[i].text, profile, state.voiceRate, state.apiConfig);
           sceneVoiceBuffers.push(buf);
           if (buf && buf.duration) {
             hasVoiceAudio = true;
@@ -1542,7 +1544,7 @@ window.MCP = window.MCP || {};
         throw new Error('ABORTED');
       }
 
-      const renderBasePct = (useLocalNeural || state.ttsMode === 'cloud') ? 32 : 20;
+      const renderBasePct = (useLocalNeural || useCloudTts) ? 32 : 20;
       report(renderBasePct, `正在初始化 ${W}×${H} ${fps}fps 渲染与混音管线...`);
       const exportCanvas = document.createElement('canvas');
       exportCanvas.width = W;
@@ -1597,7 +1599,7 @@ window.MCP = window.MCP || {};
 
       const voiceNodes = [];
       let bakedVoiceCount = 0;
-      if (useLocalNeural || state.ttsMode === 'cloud') {
+      if (useLocalNeural || useCloudTts) {
         sceneVoiceBuffers.forEach((buf, idx) => {
           const safeBuf = cloneToExportCtx(buf);
           if (!safeBuf) return;
