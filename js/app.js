@@ -469,12 +469,6 @@
 
   function updateCloudStatusUI() {
     const isCloud = auth.isCloud;
-    const note = $('auth-privacy-note');
-    if (note) {
-      note.textContent = isCloud
-        ? '云端账号已启用 · 手机与电脑登录同一账号自动同步项目'
-        : '当前为本机保存模式 · 接入云端后台后支持跨设备登录互通';
-    }
     const pill = $('cloud-sync-pill');
     const txt = $('cloud-sync-text');
     if (pill && txt) {

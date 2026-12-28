@@ -38,7 +38,6 @@ window.MCP = window.MCP || {};
 
   const SCENE_DURATION = 8000;
   const TRANSITION_DURATION = 1600;
-  const TOTAL_LOOP_MS = SCENE_DURATION * SCENES.length;
 
   function easeInOutSine(t) {
     return -(Math.cos(Math.PI * t) - 1) / 2;
@@ -73,7 +72,6 @@ window.MCP = window.MCP || {};
 
       this.ctx = this.canvas.getContext('2d');
       this.captionEl = document.getElementById('auth-reel-caption');
-      this.progressEl = document.getElementById('auth-reel-progress-bar');
       this.toggleBtn = document.getElementById('btn-auth-reel-toggle');
       this.nextBtn = document.getElementById('btn-auth-reel-next');
       this.barEl = this.canvas.parentElement ? this.canvas.parentElement.querySelector('.auth-reel-bar') : null;
@@ -190,7 +188,6 @@ window.MCP = window.MCP || {};
         this.fadeProgress = 1;
         this.fadeFromIdx = -1;
         this._renderFrame(this.timeMs);
-        this._updateProgress();
       }
     }
 
@@ -240,7 +237,6 @@ window.MCP = window.MCP || {};
         }
 
         this._renderFrame(this.timeMs);
-        this._updateProgress();
         this.rafId = requestAnimationFrame(tick);
       };
       this.rafId = requestAnimationFrame(tick);
@@ -260,13 +256,6 @@ window.MCP = window.MCP || {};
       this.lastCaptionKey = key;
       const s = SCENES[this.sceneIdx];
       this.captionEl.textContent = `${pad2(this.sceneIdx + 1)} / ${pad2(SCENES.length)} · ${s.title}`;
-    }
-
-    _updateProgress() {
-      if (!this.progressEl) return;
-      const loopPos = this.sceneIdx * SCENE_DURATION + Math.min(this.sceneElapsed, SCENE_DURATION);
-      const pct = Math.max(0, Math.min(100, (loopPos / TOTAL_LOOP_MS) * 100));
-      this.progressEl.style.width = `${pct.toFixed(2)}%`;
     }
 
     _drawCoverScene(idx, alpha, progressT) {
