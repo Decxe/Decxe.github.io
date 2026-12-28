@@ -299,6 +299,45 @@ window.MCP = window.MCP || {};
       }
       return data;
     }
+
+    /* ---------------- 实时分析与态势大屏 Edge Function ---------------- */
+    async invokeAnalytics(payload, { requireAuth = false } = {}, retried = false) {
+      if (!this.enabled) throw new Error('云端分析服务尚未配置');
+      const headers = {
+        apikey: this.anonKey,
+        'Content-Type': 'application/json',
+        ...(CFG.functionRegion ? { 'x-region': CFG.functionRegion } : {})
+      };
+      if (requireAuth) {
+        const token = await this.getValidToken();
+        headers.Authorization = `Bearer ${token}`;
+      } else if (this.session && this.session.access_token && Date.now() < (this.session.expires_at || 0) - 30 * 1000) {
+        headers.Authorization = `Bearer ${this.session.access_token}`;
+      }
+
+      let res;
+      try {
+        res = await fetch(`${this.url}/functions/v1/${CFG.analyticsFunction || 'xuzhen-analytics'}`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload || {})
+        });
+      } catch (e) {
+        throw new Error(translateError(e.message));
+      }
+
+      if (requireAuth && res.status === 401 && !retried) {
+        await this.refresh();
+        return this.invokeAnalytics(payload, { requireAuth }, true);
+      }
+
+      let data = {};
+      try { data = await res.json(); } catch (e) { /* ignore */ }
+      if (!res.ok || data.error) {
+        throw new Error(data.error || `分析服务请求失败 (HTTP ${res.status})`);
+      }
+      return data;
+    }
   }
 
   ns.Cloud = new CloudClient();

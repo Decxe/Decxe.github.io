@@ -541,6 +541,7 @@
           remember: $('login-remember').checked
         });
         enterStudioForUser(user);
+        if (ns.Telemetry) ns.Telemetry.track('login', { account: user.account });
         showToast(`欢迎回来，${user.nickname}`, 'success');
       } catch (err) {
         showAuthError('login-error', err.message || '登录失败');
@@ -563,6 +564,7 @@
           confirmPassword: $('reg-confirm').value
         });
         enterStudioForUser(user);
+        if (ns.Telemetry) ns.Telemetry.track('register', { account: user.account });
         showToast(`注册成功，欢迎加入絮帧，${user.nickname}！`, 'success');
       } catch (err) {
         showAuthError('register-error', err.message || '注册失败');
@@ -939,6 +941,7 @@
       renderSceneList();
       jumpToScene(idx);
       const qNote = typeof media.quotaRemaining === 'number' ? `（今日剩余 ${media.quotaRemaining} 张）` : '';
+      if (ns.Telemetry) ns.Telemetry.track('ai_image', { scene: idx + 1, ratio: state.ratio });
       showToast(`镜 ${idx + 1} 配图已生成${qNote}`, 'success');
     } catch (err) {
       showToast(`镜 ${idx + 1} 生图失败：${err.message}`, 'error');
@@ -1010,6 +1013,7 @@
         });
         state.scenes[i].media = media;
         okCount++;
+        if (ns.Telemetry) ns.Telemetry.track('ai_image', { scene: i + 1, batch: true, ratio: state.ratio });
         renderSceneList();
         jumpToScene(i);
         if (provider === 'pollinations' && i < state.scenes.length - 1 && !batchGenCancelFlag) {
@@ -1294,6 +1298,7 @@
             showToast(`正在调用云端音色试听「${vp.name}」...`);
             const buf = await audioEngine.synthesizeCloudTTS(vp.sample, vp, state.voiceRate, state.apiConfig);
             audioEngine.playBuffer(buf, state.voiceVolume / 100);
+            if (ns.Telemetry) ns.Telemetry.track('ai_tts', { voice: vp.name });
           } catch (err) {
             showToast(err.message, 'error');
           }
@@ -1630,6 +1635,7 @@
           syncFormFromState();
           pushHistory();
           scheduleSaveProject();
+          if (ns.Telemetry) ns.Telemetry.track('ai_script', { topic: topic.slice(0, 24) });
           showToast('云端 AI 文案已生成', 'success');
           return;
         }
@@ -1853,6 +1859,7 @@
 
       $('export-stage-progress').classList.add('hidden');
       $('export-stage-done').classList.remove('hidden');
+      if (ns.Telemetry) ns.Telemetry.track('export', { ratio: state.ratio, ext: result.ext, duration: Math.round(result.duration) });
       showToast(result.hasVoiceTrack ? '带配音高清成片已生成！' : '高清成片已生成！', 'success');
     } catch (err) {
       exportAbortCtrl = null;
@@ -2530,6 +2537,7 @@
   updateFirstVisitHint();
 
   (async function boot() {
+    if (ns.Telemetry) ns.Telemetry.init('/');
     const existingUser = await auth.restore();
     if (existingUser) {
       if (auth.isCloud) {

@@ -8,6 +8,8 @@ window.XUZHEN_CLOUD = {
   anonKey: 'sb_publishable_5GRgfi5xPeJexOgpK3apUA_veGaMx8w',
   // Edge Function 名称
   aiFunction: 'xuzhen-ai',
+  // 实时访问统计与可视化大屏 Edge Function
+  analyticsFunction: 'xuzhen-analytics',
   // 在新加坡节点就近执行，兼顾中国大陆延迟与海外多模型访问
   functionRegion: 'ap-southeast-1',
   // 用户名注册时映射的内部邮箱域（已关闭邮箱验证，无需收邮件）
