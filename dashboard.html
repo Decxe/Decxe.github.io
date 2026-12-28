@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>絮帧 · 全域实时数据态势大屏</title>
+  <meta name="description" content="絮帧实时访客、在线人数、真实 IP 地理分布、注册趋势、AI 消耗与安全监测可视化指挥中心。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23040814'/%3E%3Crect x='6' y='6' width='52' height='52' rx='12' fill='none' stroke='%2300f0ff' stroke-width='2.5' stroke-opacity='0.6'/%3E%3Cpath d='M14 42L25 31L33 37L48 20' fill='none' stroke='%2300ffa3' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='48' cy='20' r='4' fill='%2300f0ff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/dashboard.css?v=20261228h" />
+</head>
+<body>
+  <!-- 深空网格 + 扫描线环境背景层 -->
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-radial" aria-hidden="true"></div>
+  <div class="bg-scanline" aria-hidden="true"></div>
+
+  <!-- ======================================================================
+       未登录科技感鉴权门禁（与絮帧主站共用同一 Supabase 登录会话）
+       ====================================================================== -->
+  <div id="dash-auth-gate" class="dash-auth-gate hidden">
+    <div class="auth-gate-card hud-box">
+      <div class="gate-brand">
+        <div class="gate-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none">
+            <rect x="6" y="10" width="52" height="44" rx="12" fill="#071526" stroke="#00f0ff" stroke-width="2.5"/>
+            <path d="M18 40L28 30L35 35L46 21" stroke="#00ffa3" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="46" cy="21" r="3.6" fill="#00f0ff"/>
+          </svg>
+        </div>
+        <div>
+          <div class="gate-title">絮帧 · 实时态势指挥中心</div>
+          <div class="gate-sub">XUZHEN LIVE TELEMETRY &amp; SECURITY DECK</div>
+        </div>
+      </div>
+
+      <p class="gate-desc">访客 IP、在线雷达与运行指标受安全鉴权保护，请使用您的絮帧账号登录查看实时大屏。</p>
+
+      <form id="dash-login-form" class="gate-form" novalidate>
+        <label class="gate-label">
+          <span>用户名 / 邮箱</span>
+          <input id="dash-login-account" type="text" placeholder="请输入已注册的絮帧账号" autocomplete="username" required />
+        </label>
+        <label class="gate-label">
+          <span>登录密码</span>
+          <input id="dash-login-password" type="password" placeholder="请输入密码" autocomplete="current-password" required />
+        </label>
+        <div id="dash-login-error" class="gate-error hidden"></div>
+        <button id="dash-login-btn" type="submit" class="gate-submit">解锁实时指挥大屏</button>
+      </form>
+
+      <div class="gate-foot">
+        <a href="index.html" class="gate-back">← 返回絮帧创作工作台</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       单页科技感实时数据可视化大屏主体
+       ====================================================================== -->
+  <div id="dash-main" class="dash-shell hidden">
+    <!-- 顶部指挥栏 -->
+    <header class="cmd-header">
+      <div class="cmd-left">
+        <div class="cmd-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none">
+            <rect x="6" y="10" width="52" height="44" rx="12" fill="#071526" stroke="#00f0ff" stroke-width="2.6"/>
+            <path d="M18 40L28 30L35 35L46 21" stroke="#00ffa3" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="46" cy="21" r="3.6" fill="#00f0ff"/>
+          </svg>
+        </div>
+        <div class="cmd-titles">
+          <div class="cmd-title-row">
+            <h1 class="cmd-title">絮帧 · 实时态势指挥中心</h1>
+            <span class="live-badge"><span class="live-dot"></span>LIVE</span>
+          </div>
+          <div class="cmd-subtitle">
+            <span>XUZHEN LIVE TELEMETRY</span>
+            <span class="sep">/</span>
+            <span id="cmd-node-status">SG 节点 · 连接中...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="cmd-center">
+        <div id="cmd-clock" class="cmd-clock">--:--:--</div>
+        <div class="cmd-clock-meta">
+          <span id="cmd-date">----/--/--</span>
+          <span class="sep">·</span>
+          <span>北京时间 UTC+8</span>
+        </div>
+      </div>
+
+      <div class="cmd-right">
+        <button id="btn-toggle-poll" class="cmd-btn" type="button" title="暂停/恢复 10 秒自动刷新">
+          <span id="poll-dot" class="poll-dot"></span>
+          <span id="poll-text">自动 10s</span>
+        </button>
+        <button id="btn-refresh-now" class="cmd-btn" type="button" title="立即刷新实时数据">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          <span>刷新</span>
+        </button>
+        <button id="btn-fullscreen" class="cmd-btn hide-sm" type="button" title="切换全屏大屏展示">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          <span>全屏</span>
+        </button>
+        <a class="cmd-btn cmd-btn-primary" href="index.html">
+          <span>← 返回工作台</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- 异常通知条（如有网络/服务错误时展示） -->
+    <div id="dash-alert" class="dash-alert hidden"></div>
+
+    <!-- 第一排：6 大核心实时 KPI 发光矩阵 -->
+    <section class="kpi-grid" aria-label="核心实时指标">
+      <div class="kpi-card hud-box kpi-emerald">
+        <div class="kpi-head">
+          <span class="kpi-label">当前在线人数</span>
+          <span class="kpi-chip kpi-chip-live">REALTIME</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpi-online" class="kpi-val">0</span>
+          <span class="kpi-unit">人</span>
+        </div>
+        <div id="kpi-online-sub" class="kpi-sub">95 秒心跳活跃 · 等待数据</div>
+      </div>
+
+      <div class="kpi-card hud-box kpi-cyan">
+        <div class="kpi-head">
+          <span class="kpi-label">今日浏览人次 (PV)</span>
+          <span id="kpi-pv-delta" class="kpi-chip">--</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpi-pv" class="kpi-val">0</span>
+          <span class="kpi-unit">次</span>
+        </div>
+        <div id="kpi-pv-sub" class="kpi-sub">今日 UV: 0 会话</div>
+      </div>
+
+      <div class="kpi-card hud-box kpi-indigo">
+        <div class="kpi-head">
+          <span class="kpi-label">今日注册人次</span>
+          <span id="kpi-reg-delta" class="kpi-chip">AUTH</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpi-reg" class="kpi-val">0</span>
+          <span class="kpi-unit">人</span>
+        </div>
+        <div id="kpi-reg-sub" class="kpi-sub">累计总注册: 0 账号</div>
+      </div>
+
+      <div class="kpi-card hud-box kpi-sky">
+        <div class="kpi-head">
+          <span class="kpi-label">今日独立 IP</span>
+          <span class="kpi-chip">GEO</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpi-ip" class="kpi-val">0</span>
+          <span class="kpi-unit">个</span>
+        </div>
+        <div id="kpi-ip-sub" class="kpi-sub">主要来源: 检测中...</div>
+      </div>
+
+      <div class="kpi-card hud-box kpi-amber">
+        <div class="kpi-head">
+          <span class="kpi-label">今日 AI 调用总量</span>
+          <span class="kpi-chip">QUOTA</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpi-ai" class="kpi-val">0</span>
+          <span class="kpi-unit">次</span>
+        </div>
+        <div id="kpi-ai-sub" class="kpi-sub">生图 0 张 · 配音 0 段</div>
+      </div>
+
+      <div class="kpi-card hud-box kpi-rose">
+        <div class="kpi-head">
+          <span class="kpi-label">云端活跃项目</span>
+          <span class="kpi-chip">CLOUD</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpi-projects" class="kpi-val">0</span>
+          <span class="kpi-unit">个</span>
+        </div>
+        <div id="kpi-projects-sub" class="kpi-sub">今日导出成片: 0 次</div>
+      </div>
+    </section>
+
+    <!-- 第二排：核心三栏实时态势区 -->
+    <section class="main-grid">
+      <!-- 板块 A：24 小时实时流量 & 互动事件曲线 -->
+      <article class="panel hud-box">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">24 小时实时流量脉冲</h2>
+            <div class="panel-sub">今日分时浏览量 (PV) 与全部行为事件曲线</div>
+          </div>
+          <div class="panel-legend">
+            <span><i class="lg-dot lg-cyan"></i>浏览 PV</span>
+            <span><i class="lg-dot lg-indigo"></i>交互事件</span>
+          </div>
+        </div>
+        <div class="canvas-wrap chart-tall">
+          <canvas id="chart-hourly"></canvas>
+          <div id="tooltip-hourly" class="chart-tooltip hidden"></div>
+        </div>
+      </article>
+
+      <!-- 板块 B：实时在线雷达拓扑 + 当前在线用户明细 -->
+      <article class="panel hud-box">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">实时在线雷达拓扑</h2>
+            <div class="panel-sub">扫描半径内为当前 95s 活跃节点</div>
+          </div>
+          <span id="radar-count-badge" class="panel-badge">0 ONLINE</span>
+        </div>
+        <div class="radar-box">
+          <canvas id="chart-radar"></canvas>
+        </div>
+        <div id="online-list" class="online-list">
+          <div class="empty-tip">等待在线节点上报...</div>
+        </div>
+      </article>
+
+      <!-- 板块 C：实时访客进站流水台 -->
+      <article class="panel hud-box panel-stream">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">实时访客进站流水</h2>
+            <div class="panel-sub">LIVE ACCESS STREAM · 自动捕捉真实 IP 与行为</div>
+          </div>
+          <span id="stream-count-badge" class="panel-badge">0 条</span>
+        </div>
+
+        <div class="stream-controls">
+          <div class="filter-pills" id="stream-filters">
+            <button class="f-pill active" data-filter="all" type="button">全部</button>
+            <button class="f-pill" data-filter="visit" type="button">访问</button>
+            <button class="f-pill" data-filter="auth" type="button">登录/注册</button>
+            <button class="f-pill" data-filter="create" type="button">AI/导出</button>
+          </div>
+          <input id="stream-search" class="stream-search" type="search" placeholder="筛选 IP / 访客 / 地区..." />
+        </div>
+
+        <div class="table-scroll">
+          <table class="stream-table">
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>访客身份</th>
+                <th>行为</th>
+                <th>IP 地址</th>
+                <th>地区</th>
+                <th>终端</th>
+              </tr>
+            </thead>
+            <tbody id="stream-tbody">
+              <tr><td colspan="6" class="empty-cell">正在连接实时数据流...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- 第三排：深度洞察四栏矩阵 -->
+    <section class="bottom-grid">
+      <!-- 板块 D：近 7 日访问趋势与 AI 消耗 -->
+      <article class="panel hud-box">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">近 7 日趋势与 AI 消耗</h2>
+            <div class="panel-sub">每日访问柱状 &amp; AI 调用折线对比</div>
+          </div>
+          <div class="panel-legend">
+            <span><i class="lg-dot lg-cyan"></i>PV</span>
+            <span><i class="lg-dot lg-amber"></i>AI</span>
+          </div>
+        </div>
+        <div class="canvas-wrap chart-mid">
+          <canvas id="chart-daily"></canvas>
+          <div id="tooltip-daily" class="chart-tooltip hidden"></div>
+        </div>
+      </article>
+
+      <!-- 板块 E：终端设备 & 浏览器分布 -->
+      <article class="panel hud-box">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">终端与浏览器分布</h2>
+            <div class="panel-sub">近 7 天访问设备画像</div>
+          </div>
+        </div>
+        <div class="device-layout">
+          <div class="donut-wrap">
+            <canvas id="chart-device"></canvas>
+            <div class="donut-center">
+              <div id="device-total" class="donut-val">0</div>
+              <div class="donut-lbl">样本</div>
+            </div>
+          </div>
+          <div id="device-legend" class="device-legend"></div>
+        </div>
+        <div id="browser-bars" class="mini-bars"></div>
+      </article>
+
+      <!-- 板块 F：地域分布 Top 榜 & 高频 IP 安全预警 -->
+      <article class="panel hud-box">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">地域热度 &amp; 高频 IP 监测</h2>
+            <div class="panel-sub">异常频次 IP 自动高亮预警</div>
+          </div>
+        </div>
+        <div class="sub-sec-title">访问地域 TOP</div>
+        <div id="region-bars" class="mini-bars"></div>
+        <div class="sub-sec-title mt-12">高频访问 IP 排行</div>
+        <div id="ip-rank-list" class="ip-rank-list"></div>
+      </article>
+
+      <!-- 板块 G：转化漏斗 + 最新注册 + 观测探针 -->
+      <article class="panel hud-box">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">转化漏斗 &amp; 节点探针</h2>
+            <div class="panel-sub">今日全链路漏斗与系统状态</div>
+          </div>
+        </div>
+        <div id="funnel-wrap" class="funnel-wrap"></div>
+
+        <div class="sub-sec-title mt-12">最新注册账号</div>
+        <div id="recent-users-list" class="recent-users-list"></div>
+
+        <div class="probe-strip">
+          <div><span class="probe-lbl">当前观测 IP</span><strong id="probe-ip" class="mono">检测中</strong></div>
+          <div><span class="probe-lbl">最后同步</span><strong id="probe-sync" class="mono">--:--:--</strong></div>
+          <div><span class="probe-lbl">接口延迟</span><strong id="probe-latency" class="mono">-- ms</strong></div>
+        </div>
+      </article>
+    </section>
+
+    <footer class="dash-footer">
+      <span>絮帧 (Xuzhen) · 全域实时数据态势大屏</span>
+      <span>数据直连 Supabase 新加坡节点 (ap-southeast-1) · 所有数值均为真实实时采集</span>
+    </footer>
+  </div>
+
+  <script src="js/cloud-config.js?v=20261228h"></script>
+  <script src="js/cloud.js?v=20261228h"></script>
+  <script src="js/telemetry.js?v=20261228h"></script>
+  <script src="js/dashboard.js?v=20261228h"></script>
+</body>
+</html>
