@@ -1,5 +1,5 @@
 /* ==========================================================================
-   秒成片 · 浅色高级感视觉设计系统 (Refined Light Editorial Studio)
+   絮帧 · 浅色高级感视觉设计系统 (Refined Light Editorial Studio)
    设计原则：克制留白 · 暖灰纸感画布 · 发丝线层级 · 墨黑主交互 · 松石青精微点缀
    ========================================================================== */
 
@@ -737,22 +737,22 @@ code {
 }
 
 /* ==========================================================================
-   Main Workspace Layout
+   Main Workspace Layout（左：视频预览舞台，右：三步配置面板）
    ========================================================================== */
 .workspace {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 420px 1fr;
+  grid-template-columns: 1fr 420px;
   overflow: hidden;
 }
 
-/* Left Panel */
+/* Right Panel: Configuration Editor */
 .panel-editor {
   display: flex;
   flex-direction: column;
   background: var(--bg-surface);
-  border-right: 1px solid var(--border);
+  border-left: 1px solid var(--border);
   min-height: 0;
 }
 
@@ -1829,8 +1829,69 @@ input[type="range"]::-webkit-slider-thumb {
   font-weight: 600;
 }
 
+.voice-tip-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+  font-size: 11.5px;
+  line-height: 1.45;
+  margin-bottom: 10px;
+}
+
+.voice-tip-banner button {
+  flex-shrink: 0;
+  border: 1px solid rgba(146, 64, 14, 0.28);
+  background: #ffffff;
+  color: var(--warn-text);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voice-tip-banner button:hover {
+  background: #fef3c7;
+}
+
+.cloud-sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: var(--bg-muted);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.cloud-sync-pill.online {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.cloud-sync-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.api-section-featured {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
 /* ==========================================================================
-   Right Panel: Architectural Light Canvas Stage & Timeline Dock
+   Left Panel: Architectural Light Canvas Stage & Timeline Dock
    ========================================================================== */
 .panel-stage {
   display: flex;
@@ -2509,7 +2570,7 @@ input[type="range"]::-webkit-slider-thumb {
     display: none;
   }
   .workspace {
-    grid-template-columns: 368px 1fr;
+    grid-template-columns: 1fr 368px;
   }
 }
 
@@ -2593,7 +2654,7 @@ input[type="range"]::-webkit-slider-thumb {
   }
   .workspace {
     display: flex;
-    flex-direction: column-reverse;
+    flex-direction: column;
     overflow: visible;
   }
   .panel-stage {
@@ -2640,7 +2701,7 @@ input[type="range"]::-webkit-slider-thumb {
     height: 40px;
   }
   .panel-editor {
-    border-right: none;
+    border-left: none;
     border-top: 1px solid var(--border);
   }
   .editor-tabs {
