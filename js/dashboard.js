@@ -10,6 +10,7 @@
   const telemetry = ns.Telemetry;
   const $ = id => document.getElementById(id);
 
+  const OWNER_TOKEN_KEY = 'xz_owner_dash_token_v1';
   const POLL_INTERVAL_SEC = 10;
   let countdown = POLL_INTERVAL_SEC;
   let autoPoll = true;
@@ -19,6 +20,9 @@
   let lastData = null;
   let lastSeenLogId = 0;
   let nextResetIso = '';
+  let toastTimer = null;
+  let pinReveal = false;
+  let pinSubmitting = false;
   let streamFilter = 'all';
   let streamQuery = '';
   const displayedNumbers = {};
@@ -30,8 +34,94 @@
     ai_image: 'AI生图',
     ai_tts: 'AI配音',
     ai_script: 'AI写稿',
-    export: '导出成片'
+    export: '导出成片',
+    admin_login: '站长登录',
+    admin_denied: '拦截探测'
   };
+
+  function getAdminToken() {
+    try {
+      const raw = localStorage.getItem(OWNER_TOKEN_KEY) || sessionStorage.getItem(OWNER_TOKEN_KEY);
+      if (!raw) return '';
+      const obj = JSON.parse(raw);
+      if (!obj || !obj.token) return '';
+      if (obj.expiresAt && Date.now() >= Date.parse(obj.expiresAt)) {
+        clearAdminToken();
+        return '';
+      }
+      return obj.token;
+    } catch {
+      return '';
+    }
+  }
+
+  function saveAdminToken(token, expiresAt, remember) {
+    const raw = JSON.stringify({ token, expiresAt });
+    sessionStorage.setItem(OWNER_TOKEN_KEY, raw);
+    if (remember) localStorage.setItem(OWNER_TOKEN_KEY, raw);
+    else localStorage.removeItem(OWNER_TOKEN_KEY);
+  }
+
+  function clearAdminToken() {
+    localStorage.removeItem(OWNER_TOKEN_KEY);
+    sessionStorage.removeItem(OWNER_TOKEN_KEY);
+  }
+
+  function showToast(msg) {
+    const el = $('dash-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+  }
+
+  function filterByIp(ip) {
+    if (!ip || ip === '未知') return;
+    streamQuery = ip;
+    const input = $('stream-search');
+    if (input) input.value = ip;
+    streamFilter = 'all';
+    document.querySelectorAll('#stream-filters .f-pill').forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
+    renderStreamTable();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ip).catch(() => {});
+    }
+    showToast(`已筛选并复制 IP：${ip}`);
+  }
+
+  function exportStreamCsv() {
+    const logs = (lastData && lastData.recentLogs) || [];
+    if (!logs.length) {
+      showToast('当前暂无可导出的流水记录');
+      return;
+    }
+    const header = ['时间(北京时间)', '访客身份', '行为', 'IP地址', '地区', '设备', '系统', '浏览器', '页面'];
+    const rows = logs.map(r => [
+      formatBjTime(r.created_at, true),
+      r.username || '游客',
+      EVENT_LABELS[r.event_type] || r.event_type || '',
+      r.ip_address || '',
+      r.region || '',
+      r.device_type || '',
+      r.os_name || '',
+      r.browser_name || '',
+      r.path || ''
+    ]);
+    const csv = '\uFEFF' + [header, ...rows]
+      .map(line => line.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
+      .join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `xuzhen_telemetry_${(lastData && lastData.beijingDate) || 'live'}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast(`已导出 ${logs.length} 条访客日志 CSV`);
+  }
 
   function escapeHtml(s) {
     return String(s || '')
@@ -242,6 +332,27 @@
 
     const evPts = drawSeries(events, '#7c8cff', 'rgba(124,140,255,0.20)', 'rgba(124,140,255,0)');
     const pvPts = drawSeries(visits, '#00f0ff', 'rgba(0,240,255,0.28)', 'rgba(0,240,255,0)');
+
+    // 当前北京时间小时指示线
+    const curHour = Number(hourly.currentBeijingHour);
+    if (Number.isFinite(curHour) && curHour >= 0 && curHour <= 23) {
+      const cx = pad.left + (curHour / 23) * cw;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 255, 163, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(cx, pad.top);
+      ctx.lineTo(cx, pad.top + ch);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#00ffa3';
+      ctx.font = 'bold 9.5px "JetBrains Mono", monospace';
+      ctx.textAlign = curHour > 20 ? 'right' : 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(`当前 ${String(curHour).padStart(2, '0')}h`, cx + (curHour > 20 ? -4 : 4), pad.top + 11);
+      ctx.restore();
+    }
 
     if (hourlyHoverIdx >= 0 && hourlyHoverIdx < 24 && pvPts && evPts) {
       const hx = pvPts[hourlyHoverIdx].x;
@@ -534,6 +645,7 @@
       if (streamFilter === 'visit' && row.event_type !== 'visit') return false;
       if (streamFilter === 'auth' && !['login', 'register'].includes(row.event_type)) return false;
       if (streamFilter === 'create' && !['ai_image', 'ai_tts', 'ai_script', 'export'].includes(row.event_type)) return false;
+      if (streamFilter === 'security' && !['admin_login', 'admin_denied'].includes(row.event_type)) return false;
       if (q) {
         const hay = `${row.ip_address} ${row.username} ${row.region} ${row.browser_name} ${row.os_name}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -563,7 +675,7 @@
             <td class="mono">${formatBjTime(row.created_at)}</td>
             <td><strong>${escapeHtml(row.username || '游客')}</strong></td>
             <td><span class="ev-tag ev-${escapeHtml(ev)}">${escapeHtml(evLabel)}</span></td>
-            <td><span class="ip-pill" title="${escapeHtml(row.ip_address)}">${escapeHtml(row.ip_address || '未知')}</span></td>
+            <td><span class="ip-pill ip-pill-btn" data-filter-ip="${escapeHtml(row.ip_address || '')}" title="点击筛选并复制 ${escapeHtml(row.ip_address)}">${escapeHtml(row.ip_address || '未知')}</span></td>
             <td title="${escapeHtml(row.region)}">${escapeHtml(row.region || '未知地区')}</td>
             <td title="${escapeHtml(row.os_name + ' / ' + row.browser_name)}">${escapeHtml(term)}</td>
           </tr>
@@ -645,6 +757,9 @@
 
     $('credit-est-img').textContent = `≈ ${Number(quota.estImagesLeft || 0).toLocaleString('zh-CN')} 张`;
     $('credit-est-tts').textContent = `≈ ${Number(quota.estTtsLeft || 0).toLocaleString('zh-CN')} 段`;
+    $('credit-runway').textContent = quota.estRunwayDays !== null && quota.estRunwayDays !== undefined
+      ? `≈ ${quota.estRunwayDays} 天（均耗 ${quota.avgDailyBurn || 0}/天）`
+      : '余量充裕';
     $('credit-expiry').textContent = `${quota.expiresAt || '--'} · 剩 ${quota.daysUntilExpiry ?? '--'} 天`;
 
     const ded = Number(quota.deductedSinceCalibration || 0);
@@ -655,45 +770,70 @@
     $('credit-cal-note').textContent =
       `最近校准：${formatBjTime(quota.calibratedAt, true)}（${quota.updatedBy || '控制台核对'}）· 蚂蚁数科开放接口暂不返回 Credit 余额，已按每次成功调用实时扣减，可随时点击「校准余额」`;
 
-    // 今日防刷配额
+    // 站长分账号今日 AI 配额排行
     const d = quota.daily || {};
     nextResetIso = d.nextResetIso || '';
     updateResetCountdown();
-    $('quota-viewer-sub').textContent = `当前账号：${d.viewer || '创作者'} · 实时读取云端防刷上限`;
+    $('quota-viewer-sub').textContent = `单账号每日上限：生图 ${d.imageLimit || 10} 张 · 配音 ${d.ttsLimit || 50} 段`;
 
-    const imgLim = Math.max(1, Number(d.imageLimit || 10));
-    const imgUsed = Number(d.imageUsed || 0);
-    const imgRem = Number(d.imageRemaining ?? Math.max(0, imgLim - imgUsed));
-    const imgRemPct = Math.max(0, Math.min(100, Math.round((imgRem / imgLim) * 100)));
-    $('quota-img-text').textContent = `剩 ${imgRem} / ${imgLim} 张`;
-    $('quota-img-used').textContent = `已用 ${imgUsed} 张`;
-    const imgBar = $('quota-img-bar');
-    imgBar.style.width = `${imgRemPct}%`;
-    imgBar.className = 'quota-bar-fill ' + (imgRemPct <= 10 ? 'danger' : (imgRemPct <= 30 ? 'warn' : 'fill-cyan'));
-
-    const ttsLim = Math.max(1, Number(d.ttsLimit || 50));
-    const ttsUsed = Number(d.ttsUsed || 0);
-    const ttsRem = Number(d.ttsRemaining ?? Math.max(0, ttsLim - ttsUsed));
-    const ttsRemPct = Math.max(0, Math.min(100, Math.round((ttsRem / ttsLim) * 100)));
-    $('quota-tts-text').textContent = `剩 ${ttsRem} / ${ttsLim} 段`;
-    $('quota-tts-used').textContent = `已用 ${ttsUsed} 段`;
-    const ttsBar = $('quota-tts-bar');
-    ttsBar.style.width = `${ttsRemPct}%`;
-    ttsBar.className = 'quota-bar-fill ' + (ttsRemPct <= 10 ? 'danger' : (ttsRemPct <= 30 ? 'warn' : 'fill-indigo'));
+    const acctList = quota.accountQuotas || [];
+    const acctEl = $('owner-account-quotas');
+    if (acctEl) {
+      acctEl.innerHTML = acctList.length
+        ? acctList
+            .map(a => {
+              const iPct = Math.min(100, Math.round(((a.imageUsed || 0) / Math.max(1, a.imageLimit || 10)) * 100));
+              const tPct = Math.min(100, Math.round(((a.ttsUsed || 0) / Math.max(1, a.ttsLimit || 50)) * 100));
+              const iCls = iPct >= 90 ? 'danger' : (iPct >= 70 ? 'warn' : 'fill-cyan');
+              const tCls = tPct >= 90 ? 'danger' : (tPct >= 70 ? 'warn' : 'fill-indigo');
+              return `
+                <div class="acct-quota-row">
+                  <div class="aq-head">
+                    <span class="aq-name">${escapeHtml(a.nickname)} (${escapeHtml(a.account)})</span>
+                    <span class="aq-nums">图 ${a.imageUsed || 0}/${a.imageLimit || 10} · 音 ${a.ttsUsed || 0}/${a.ttsLimit || 50}</span>
+                  </div>
+                  <div class="aq-bars">
+                    <div class="quota-bar-track track-sm" title="生图已用 ${iPct}%"><div class="quota-bar-fill ${iCls}" style="width:${Math.max(iPct > 0 ? 6 : 0, iPct)}%"></div></div>
+                    <div class="quota-bar-track track-sm" title="配音已用 ${tPct}%"><div class="quota-bar-fill ${tCls}" style="width:${Math.max(tPct > 0 ? 6 : 0, tPct)}%"></div></div>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')
+        : '<div class="empty-tip">暂无账号配额数据</div>';
+    }
 
     $('quota-site-summary').textContent =
       `全站今日消耗：生图 ${kpis.todayAiImages || 0} 张 · 配音 ${kpis.todayAiTts || 0} 段 · 预估 ${Number(quota.todayEstimatedCredits || 0).toFixed(2)} Credit`;
 
-    // Supabase 免费版水位 & 单价系数
+    // Supabase 免费版水位 & 单价系数 & 实时扣费流水
     const sb = quota.supabase || {};
     const mauUsed = Number(sb.mauUsed ?? kpis.totalRegistered ?? 0);
     const mauLim = Number(sb.mauLimit || 50000);
     $('infra-mau-text').textContent = `${mauUsed.toLocaleString('zh-CN')} / ${mauLim.toLocaleString('zh-CN')} MAU`;
     $('infra-mau-bar').style.width = `${Math.max(2, Math.min(100, (mauUsed / mauLim) * 100))}%`;
-    $('infra-week-ai').textContent = `生图 ${kpis.weekAiImages || 0} 张 · 配音 ${kpis.weekAiTts || 0} 段`;
+    $('infra-week-ai').textContent = `生图 ${kpis.weekAiImages || 0} · 配音 ${kpis.weekAiTts || 0} · ${Number(quota.weekEstimatedCredits || 0).toFixed(1)} Cr`;
 
     const u = quota.unitCosts || {};
     $('infra-unit-costs').textContent = `图 ${u.image ?? 20} · 音 ${u.tts ?? 0.38} · 稿 ${u.script ?? 0.3} Cr`;
+
+    const callEl = $('recent-ai-calls');
+    if (callEl) {
+      const calls = quota.recentAiCalls || [];
+      callEl.innerHTML = calls.length
+        ? calls
+            .map(c => {
+              const kindLbl = c.kind === 'image' ? '生图' : (c.kind === 'tts' ? '配音' : '写稿');
+              return `
+                <div class="ai-call-row">
+                  <span>${formatBjTime(c.createdAt)} · ${escapeHtml(c.username)} · ${kindLbl}</span>
+                  <strong>-${Number(c.estimatedCredits || 0).toFixed(2)} Cr</strong>
+                </div>
+              `;
+            })
+            .join('')
+        : '<div class="empty-tip compact-tip">暂无新扣费流水（新调用自动实时记录）</div>';
+    }
 
     // 在顶部 KPI 副标题同步展示 Credit 余量速览
     $('kpi-ai-sub').textContent = `生图 ${kpis.todayAiImages || 0} · 配音 ${kpis.todayAiTts || 0} · 剩 ${Math.round(rem).toLocaleString('zh-CN')} Cr`;
@@ -733,10 +873,11 @@
     animateNumber('kpi-online', k.onlineNow);
     const mobOnline = (data.onlineSessions || []).filter(s => s.device_type === 'Mobile').length;
     const deskOnline = Math.max(0, (data.onlineSessions || []).length - mobOnline);
-    $('kpi-online-sub').textContent = `桌面 ${deskOnline} · 移动 ${mobOnline} · 95s 心跳`;
+    $('kpi-online-sub').textContent = `桌面 ${deskOnline} · 移动 ${mobOnline} · 登录 ${k.onlineLoggedIn ?? 0} / 游客 ${k.onlineGuests ?? 0}`;
 
     animateNumber('kpi-pv', k.todayVisits);
-    $('kpi-pv-sub').textContent = `今日 UV: ${k.todayUv || 0} · 昨日 PV: ${k.yesterdayVisits || 0}`;
+    const depth = k.todayUv > 0 ? (k.todayVisits / k.todayUv).toFixed(1) : '0.0';
+    $('kpi-pv-sub').textContent = `UV ${k.todayUv || 0} · 深度 ${depth} · 昨日 ${k.yesterdayVisits || 0}`;
     const pvDeltaEl = $('kpi-pv-delta');
     if (k.yesterdayVisits > 0) {
       const pct = Math.round(((k.todayVisits - k.yesterdayVisits) / k.yesterdayVisits) * 100);
@@ -748,11 +889,14 @@
     }
 
     animateNumber('kpi-reg', k.todayRegistrations);
-    $('kpi-reg-sub').textContent = `累计总注册: ${k.totalRegistered || 0} 账号`;
+    $('kpi-reg-sub').textContent = `累计 ${k.totalRegistered || 0} 账号 · 今日登录 ${k.todayLogins || 0} 次`;
 
     animateNumber('kpi-ip', k.todayUniqueIps);
     const topReg = (data.topRegions && data.topRegions[0] && data.topRegions[0].name) || '暂无';
-    $('kpi-ip-sub').textContent = `主要来源: ${topReg}`;
+    const denied = Number(k.todayDeniedCount || 0);
+    const ipSubEl = $('kpi-ip-sub');
+    ipSubEl.textContent = denied > 0 ? `主要: ${topReg} · 拦截探测 ${denied} 次` : `主要来源: ${topReg}`;
+    ipSubEl.classList.toggle('alert-text', denied > 0);
 
     const aiTotal = (k.todayAiImages || 0) + (k.todayAiTts || 0);
     animateNumber('kpi-ai', aiTotal);
@@ -769,15 +913,19 @@
     $('online-list').innerHTML = sessions.length
       ? sessions
           .slice(0, 10)
-          .map(s => `
+          .map(s => {
+            const pgTag = s.current_page === '/dashboard' ? '大屏' : '工作台';
+            return `
             <div class="online-row">
               <div class="online-row-left">
                 <span class="online-row-dot"></span>
                 <span class="online-row-name">${escapeHtml(s.username || '游客')}</span>
+                <span class="online-page-tag">${pgTag}</span>
               </div>
               <span class="online-row-meta">${escapeHtml(s.ip_address || '未知')} · ${formatDurationShort(s.first_seen_at)}</span>
             </div>
-          `)
+          `;
+          })
           .join('')
       : '<div class="empty-tip">当前暂无活跃会话</div>';
 
@@ -788,14 +936,22 @@
     renderMiniBars('browser-bars', data.browsers, 'bar-fill-indigo');
     renderMiniBars('region-bars', (data.topRegions || []).slice(0, 4));
 
-    // 高频 IP 安全预警
+    const osEntries = Object.entries(data.os || {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const osEl = $('os-pills');
+    if (osEl) {
+      osEl.innerHTML = osEntries.length
+        ? osEntries.map(([name, cnt]) => `<span class="os-pill">${escapeHtml(name)} <strong>${cnt}</strong></span>`).join('')
+        : '<span class="empty-tip compact-tip">暂无系统数据</span>';
+    }
+
+    // 高频 IP 安全预警（点击可筛选并复制）
     const ips = data.topIps || [];
     $('ip-rank-list').innerHTML = ips.length
       ? ips
           .slice(0, 5)
           .map(it => `
             <div class="ip-rank-row ${it.count >= 25 ? 'warn' : ''}">
-              <span class="ip-pill" title="${escapeHtml(it.region)}">${escapeHtml(it.ip)}</span>
+              <span class="ip-pill ip-pill-btn" data-filter-ip="${escapeHtml(it.ip)}" title="点击筛选并复制 ${escapeHtml(it.region)}">${escapeHtml(it.ip)}</span>
               <span style="color:#8da3c2">${escapeHtml(it.lastUser)}</span>
               <span class="ip-rank-cnt">${it.count}次</span>
             </div>
@@ -822,15 +978,15 @@
       `)
       .join('');
 
-    // 最新注册账号
+    // 站长账号花名册（含项目数）
     const users = data.recentUsers || [];
     $('recent-users-list').innerHTML = users.length
       ? users
-          .slice(0, 4)
+          .slice(0, 6)
           .map(u => `
             <div class="ru-row">
-              <span class="ru-name">${escapeHtml(u.nickname)} (${escapeHtml(u.account)})</span>
-              <span class="mono">${formatBjTime(u.createdAt, true)}</span>
+              <span class="ru-name">${escapeHtml(u.nickname)} (${escapeHtml(u.account)})<span class="ru-proj-tag">${u.projectCount || 0} 项目</span></span>
+              <span class="mono">${formatBjTime(u.lastSignInAt || u.createdAt, true)}</span>
             </div>
           `)
           .join('')
@@ -845,18 +1001,105 @@
       showAlert('云端分析服务尚未配置');
       return;
     }
+    const adminToken = getAdminToken();
+    if (!adminToken) {
+      showGate('');
+      focusFirstPin();
+      return;
+    }
     try {
-      const data = await cloud.invokeAnalytics({ action: 'dashboard' }, { requireAuth: true });
+      const data = await cloud.invokeAnalytics({ action: 'dashboard', adminToken }, { requireAuth: false });
       showAlert('');
       renderDashboard(data);
     } catch (err) {
       const msg = (err && err.message) || '数据拉取失败';
-      if (/登录|过期|失效|401/.test(msg)) {
-        showGate('登录状态已过期，请重新登录查看实时大屏');
+      if (/授权码|过期|失效|401|ADMIN_AUTH/.test(msg)) {
+        clearAdminToken();
+        showGate('站长授权已过期或失效，请重新输入 5 位授权码');
+        focusFirstPin();
         return;
       }
       showAlert('实时数据同步异常：' + msg);
       $('cmd-node-status').textContent = 'SG 节点 · 重连中';
+    }
+  }
+
+  function getPinSlots() {
+    return Array.from(document.querySelectorAll('#pin-inputs .pin-slot'));
+  }
+
+  function getPinValue() {
+    return getPinSlots().map(i => i.value.trim()).join('');
+  }
+
+  function clearPinSlots(withShake = false) {
+    const wrap = $('pin-inputs');
+    getPinSlots().forEach(i => {
+      i.value = '';
+      i.classList.remove('filled');
+    });
+    if (withShake && wrap) {
+      wrap.classList.remove('shake');
+      void wrap.offsetWidth;
+      wrap.classList.add('shake');
+    }
+    focusFirstPin();
+  }
+
+  function focusFirstPin() {
+    setTimeout(() => {
+      const first = getPinSlots()[0];
+      if (first && !$('dash-auth-gate').classList.contains('hidden')) first.focus();
+    }, 60);
+  }
+
+  async function submitPasscode(rawCode) {
+    if (pinSubmitting) return;
+    const passcode = String(rawCode !== undefined ? rawCode : getPinValue()).trim();
+    const errEl = $('dash-login-error');
+    const btn = $('dash-login-btn');
+    errEl.classList.add('hidden');
+
+    if (passcode.length !== 5) {
+      errEl.textContent = '请输入完整的 5 位站长授权码';
+      errEl.classList.remove('hidden');
+      clearPinSlots(true);
+      return;
+    }
+
+    pinSubmitting = true;
+    btn.disabled = true;
+    btn.textContent = '授权校验中...';
+    const env = telemetry && telemetry.env ? telemetry.env : {};
+    try {
+      const res = await cloud.invokeAnalytics({
+        action: 'admin_auth',
+        passcode,
+        sessionId: telemetry ? telemetry.sessionId : '',
+        deviceType: env.deviceType || 'Desktop',
+        osName: env.osName || 'Unknown',
+        browserName: env.browserName || 'Unknown',
+        screenRes: env.screenRes || ''
+      }, { requireAuth: false });
+
+      if (!res || !res.token) {
+        throw new Error('未收到有效的站长授权令牌');
+      }
+      const remember = $('pin-remember') ? $('pin-remember').checked : true;
+      saveAdminToken(res.token, res.expiresAt, remember);
+      clearPinSlots(false);
+      showDashboard();
+      startRadarLoop();
+      await fetchDashboard();
+      showToast('站长授权已解锁 · 实时监控运行中');
+    } catch (err) {
+      errEl.textContent = (err && err.message) || '授权码错误';
+      errEl.classList.remove('hidden');
+      clearPinSlots(true);
+    } finally {
+      pinSubmitting = false;
+      btn.disabled = false;
+      btn.textContent = '解锁指挥大屏';
     }
   }
 
@@ -1005,14 +1248,16 @@
       try {
         await cloud.invokeAnalytics({
           action: 'calibrate_quota',
+          adminToken: getAdminToken(),
           remainingCredits,
           totalCredits,
           expiresAt,
           costImage: $('cal-cost-img').value,
           costTts: $('cal-cost-tts').value,
           costScript: $('cal-cost-script').value
-        }, { requireAuth: true });
+        }, { requireAuth: false });
         closeCalibrateModal();
+        showToast('蚂蚁数科余额基准已同步');
         await fetchDashboard();
       } catch (err) {
         errEl.textContent = (err && err.message) || '校准保存失败';
@@ -1028,29 +1273,85 @@
       renderStreamTable();
     });
 
-    $('dash-login-form').addEventListener('submit', async e => {
-      e.preventDefault();
-      const btn = $('dash-login-btn');
-      const errEl = $('dash-login-error');
-      errEl.classList.add('hidden');
-      btn.disabled = true;
-      btn.textContent = '鉴权连接中...';
-      try {
-        await cloud.signIn({
-          account: $('dash-login-account').value.trim(),
-          password: $('dash-login-password').value
-        }, true);
-        if (telemetry) telemetry.track('login', { source: 'dashboard' });
-        showDashboard();
-        startRadarLoop();
-        await fetchDashboard();
-      } catch (err) {
-        errEl.textContent = err.message || '登录失败';
-        errEl.classList.remove('hidden');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = '解锁实时指挥大屏';
+    $('btn-export-csv').addEventListener('click', exportStreamCsv);
+
+    $('btn-lock-dashboard').addEventListener('click', () => {
+      clearAdminToken();
+      lastData = null;
+      showGate('大屏已安全锁定');
+      clearPinSlots(false);
+    });
+
+    // 点击任意 IP 胶囊立即筛选并复制
+    document.addEventListener('click', e => {
+      const pill = e.target && e.target.closest ? e.target.closest('[data-filter-ip]') : null;
+      if (pill && pill.dataset.filterIp) {
+        filterByIp(pill.dataset.filterIp);
       }
+    });
+
+    // 5 位授权码输入槽交互（自动跳转 / 粘贴填充 / 退格回删 / 输满自动解锁）
+    const pinSlots = getPinSlots();
+    pinSlots.forEach((slot, idx) => {
+      slot.addEventListener('input', () => {
+        const clean = slot.value.replace(/\D/g, '');
+        if (clean.length > 1) {
+          clean.slice(0, 5).split('').forEach((ch, j) => {
+            if (pinSlots[j]) {
+              pinSlots[j].value = ch;
+              pinSlots[j].classList.add('filled');
+            }
+          });
+          if (clean.length >= 5) submitPasscode(clean.slice(0, 5));
+          return;
+        }
+        slot.value = clean;
+        slot.classList.toggle('filled', !!clean);
+        if (clean && idx < pinSlots.length - 1) {
+          pinSlots[idx + 1].focus();
+        }
+        if (getPinValue().length === 5) {
+          submitPasscode();
+        }
+      });
+
+      slot.addEventListener('keydown', e => {
+        if (e.key === 'Backspace' && !slot.value && idx > 0) {
+          pinSlots[idx - 1].value = '';
+          pinSlots[idx - 1].classList.remove('filled');
+          pinSlots[idx - 1].focus();
+        } else if (e.key === 'ArrowLeft' && idx > 0) {
+          pinSlots[idx - 1].focus();
+        } else if (e.key === 'ArrowRight' && idx < pinSlots.length - 1) {
+          pinSlots[idx + 1].focus();
+        }
+      });
+
+      slot.addEventListener('paste', e => {
+        e.preventDefault();
+        const text = ((e.clipboardData || window.clipboardData)?.getData('text') || '').replace(/\D/g, '').slice(0, 5);
+        if (!text) return;
+        text.split('').forEach((ch, j) => {
+          if (pinSlots[j]) {
+            pinSlots[j].value = ch;
+            pinSlots[j].classList.add('filled');
+          }
+        });
+        const nextIdx = Math.min(4, text.length - 1);
+        if (pinSlots[nextIdx]) pinSlots[nextIdx].focus();
+        if (text.length === 5) submitPasscode(text);
+      });
+    });
+
+    $('btn-pin-reveal').addEventListener('click', () => {
+      pinReveal = !pinReveal;
+      getPinSlots().forEach(i => { i.type = pinReveal ? 'text' : 'password'; });
+      $('pin-reveal-text').textContent = pinReveal ? '隐藏' : '显示';
+    });
+
+    $('dash-login-form').addEventListener('submit', e => {
+      e.preventDefault();
+      submitPasscode();
     });
 
     window.addEventListener('resize', () => {
@@ -1076,35 +1377,30 @@
     }
 
     window.addEventListener('xuzhen:session-expired', () => {
-      showGate('登录状态已失效，请重新登录');
+      /* 普通账号会话变化不影响站长授权码大屏 */
     });
 
     bindChartTooltips();
   }
 
   /* ========================================================================
-     启动大屏
+     启动大屏（仅认站长 5 位授权码令牌，绝不自动放行普通注册账号）
      ======================================================================== */
   (async function boot() {
     updateClock();
     bindEvents();
     startPolling();
 
-    // 观测者自身也上报真实在线心跳，确保实时雷达立即可见自身在线节点
     if (telemetry) telemetry.init('/dashboard');
 
-    if (!cloud || !cloud.enabled || !cloud.session) {
+    if (!cloud || !cloud.enabled || !getAdminToken()) {
       showGate('');
+      focusFirstPin();
       return;
     }
 
-    try {
-      await cloud.getValidToken();
-      showDashboard();
-      startRadarLoop();
-      await fetchDashboard();
-    } catch (err) {
-      showGate('');
-    }
+    showDashboard();
+    startRadarLoop();
+    await fetchDashboard();
   })();
 })(window.MCP);
