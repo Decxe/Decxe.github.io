@@ -111,6 +111,8 @@
 
   // 播放与异步任务状态
   let studioInitialized = false;
+  let isGuestMode = false;
+  let lastGuestPromptAt = 0;
   let isPlaying = false;
   let currentTime = 0;
   let rafHandle = null;
@@ -266,7 +268,7 @@
      ======================================================================== */
   let saveTimer = null;
   function scheduleSaveProject() {
-    if (!auth.getUser()) return;
+    if (!auth.getUser() || isGuestMode) return;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       const serializable = {
@@ -435,8 +437,15 @@
   }
 
   function enterStudioForUser(user) {
+    isGuestMode = false;
     $('auth-screen').classList.add('hidden');
     $('studio-shell').classList.remove('hidden');
+    $('studio-shell').classList.remove('is-guest');
+    $('guest-banner').classList.add('hidden');
+    $('guest-gate-modal').classList.add('hidden');
+    $('btn-guest-top-login').classList.add('hidden');
+    $('user-chip').classList.remove('hidden');
+    updateCloudStatusUI();
 
     const nick = user.nickname || '创作者';
     $('user-avatar-char').textContent = nick.slice(0, 1).toUpperCase();
@@ -510,9 +519,131 @@
     }
   });
 
+  function enterStudioAsGuest() {
+    stopPlayback();
+    audioEngine.stopPreviewBGM();
+    isGuestMode = true;
+    $('auth-screen').classList.add('hidden');
+    $('studio-shell').classList.remove('hidden');
+    $('studio-shell').classList.add('is-guest');
+    $('guest-banner').classList.remove('hidden');
+    $('guest-gate-modal').classList.add('hidden');
+    $('btn-guest-top-login').classList.remove('hidden');
+    $('user-chip').classList.add('hidden');
+
+    const syncTxt = $('cloud-sync-text');
+    if (syncTxt) syncTxt.textContent = '游客预览';
+
+    if (!studioInitialized) {
+      studioInitialized = true;
+      bindStudioEvents();
+    }
+
+    state = createDefaultState('示例项目（仅预览）', '絮帧');
+    currentTime = 0;
+    historyUndo.length = 0;
+    historyRedo.length = 0;
+    syncFormFromState();
+    requestAnimationFrame(() => updateCanvasResolutionAndLayout());
+    if (ns.Telemetry) ns.Telemetry.track('guest_browse', { path: '/' });
+  }
+
+  function returnToLoginFromGuest() {
+    stopPlayback();
+    audioEngine.stopPreviewBGM();
+    isGuestMode = false;
+    $('guest-gate-modal').classList.add('hidden');
+    $('guest-banner').classList.add('hidden');
+    $('studio-shell').classList.add('hidden');
+    $('studio-shell').classList.remove('is-guest');
+    $('btn-guest-top-login').classList.add('hidden');
+    $('user-chip').classList.remove('hidden');
+    $('auth-screen').classList.remove('hidden');
+    updateFirstVisitHint();
+    switchAuthMode('login');
+  }
+
+  function describeBlockedTarget(el) {
+    if (!el) return '';
+    if (el.id === 'btn-open-export') return '导出成片';
+    if (el.id === 'btn-play-pause' || el.id === 'canvas-center-play' || el.id === 'preview-canvas') return '预览播放';
+    if (el.id === 'btn-api-settings') return '接口配置';
+    if (el.id === 'btn-open-projects') return '项目管理';
+    if (el.id === 'btn-reset') return '重置模板';
+    if (el.id === 'btn-save-cover') return '保存封面';
+    if (el.id === 'btn-download-srt') return '导出字幕';
+    if (el.id === 'btn-toggle-safe') return '安全区切换';
+    const raw = (el.getAttribute && el.getAttribute('title')) || el.textContent || el.getAttribute?.('placeholder') || '';
+    const cleaned = String(raw).replace(/\s+/g, ' ').trim().slice(0, 18);
+    return cleaned || '编辑与创作';
+  }
+
+  function promptGuestLogin(actionLabel) {
+    const now = Date.now();
+    if (now - lastGuestPromptAt < 350 && !$('guest-gate-modal').classList.contains('hidden')) return;
+    lastGuestPromptAt = now;
+    const actEl = $('guest-gate-action');
+    if (actEl) {
+      if (actionLabel) {
+        actEl.textContent = `已拦截操作：${actionLabel}`;
+        actEl.classList.remove('hidden');
+      } else {
+        actEl.classList.add('hidden');
+      }
+    }
+    $('guest-gate-modal').classList.remove('hidden');
+  }
+
+  function bindGuestGuard() {
+    const shell = $('studio-shell');
+    const ALLOW_SELECTOR = '.editor-tab, #btn-guest-top-login, #btn-guest-banner-login, #btn-open-dashboard';
+    const BLOCK_SELECTOR = 'button, a, input, textarea, select, label, .tl-block, .scene-card, .mode-card, .style-chip, .voice-card, .bgm-card, .ratio-card, .theme-card, .tpl-pill, .seg-btn, .canvas-frame';
+
+    const intercept = e => {
+      if (!isGuestMode) return;
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      if (target.closest(ALLOW_SELECTOR)) return;
+
+      const blockedEl = target.closest(BLOCK_SELECTOR);
+      if (!blockedEl) return;
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      e.stopPropagation();
+
+      if (typeof target.blur === 'function' && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
+        target.blur();
+      }
+      promptGuestLogin(describeBlockedTarget(blockedEl));
+    };
+
+    ['click', 'mousedown', 'focusin', 'change', 'input', 'submit'].forEach(evt => {
+      shell.addEventListener(evt, intercept, true);
+    });
+
+    $('btn-guest-top-login').addEventListener('click', returnToLoginFromGuest);
+    $('btn-guest-banner-login').addEventListener('click', returnToLoginFromGuest);
+    $('btn-guest-modal-login').addEventListener('click', returnToLoginFromGuest);
+
+    const closeGuestModal = () => $('guest-gate-modal').classList.add('hidden');
+    $('btn-guest-modal-close').addEventListener('click', closeGuestModal);
+    $('btn-guest-modal-cancel').addEventListener('click', closeGuestModal);
+    $('guest-gate-modal').addEventListener('click', e => {
+      if (e.target === $('guest-gate-modal')) closeGuestModal();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !$('guest-gate-modal').classList.contains('hidden')) {
+        closeGuestModal();
+      }
+    });
+  }
+
   function bindAuthEvents() {
     $('btn-goto-register').addEventListener('click', () => switchAuthMode('register'));
     $('btn-goto-login').addEventListener('click', () => switchAuthMode('login'));
+    $('btn-guest-browse').addEventListener('click', enterStudioAsGuest);
+    bindGuestGuard();
 
     document.querySelectorAll('[data-toggle-pwd]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2409,7 +2540,15 @@
 
     // 全局键盘快捷键（空格播放/暂停、Ctrl+Z 撤销、Ctrl+Y 重做）
     window.addEventListener('keydown', e => {
-      if (!auth.getUser()) return;
+      if (!auth.getUser()) {
+        if (isGuestMode && !['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target && e.target.tagName) || '')) {
+          if (e.code === 'Space' || ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase()))) {
+            e.preventDefault();
+            promptGuestLogin(e.code === 'Space' ? '预览播放' : '撤销/重做');
+          }
+        }
+        return;
+      }
       const tag = (e.target && e.target.tagName) || '';
       const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
       const modalOpen =
@@ -2437,11 +2576,11 @@
     });
 
     window.addEventListener('resize', () => {
-      if (auth.getUser()) updateCanvasResolutionAndLayout();
+      if (auth.getUser() || isGuestMode) updateCanvasResolutionAndLayout();
     });
     if (typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(() => {
-        if (auth.getUser()) updateCanvasResolutionAndLayout();
+        if (auth.getUser() || isGuestMode) updateCanvasResolutionAndLayout();
       });
       ro.observe(stageViewport);
     }
