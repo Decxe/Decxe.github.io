@@ -6,7 +6,7 @@
   <title>絮帧 · 全域实时数据态势大屏</title>
   <meta name="description" content="絮帧实时访客、在线人数、真实 IP 地理分布、注册趋势、AI 消耗与安全监测可视化指挥中心。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23040814'/%3E%3Crect x='6' y='6' width='52' height='52' rx='12' fill='none' stroke='%2300f0ff' stroke-width='2.5' stroke-opacity='0.6'/%3E%3Cpath d='M14 42L25 31L33 37L48 20' fill='none' stroke='%2300ffa3' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='48' cy='20' r='4' fill='%2300f0ff'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/dashboard.css?v=20261228i" />
+  <link rel="stylesheet" href="css/dashboard.css?v=20261228l" />
 </head>
 <body>
   <!-- 深空网格 + 扫描线环境背景层 -->
@@ -15,7 +15,7 @@
   <div class="bg-scanline" aria-hidden="true"></div>
 
   <!-- ======================================================================
-       未登录科技感鉴权门禁（与絮帧主站共用同一 Supabase 登录会话）
+       站长专属 5 位授权码门禁（普通注册账户无权进入）
        ====================================================================== -->
   <div id="dash-auth-gate" class="dash-auth-gate hidden">
     <div class="auth-gate-card hud-box">
@@ -28,24 +28,37 @@
           </svg>
         </div>
         <div>
-          <div class="gate-title">絮帧 · 实时态势指挥中心</div>
-          <div class="gate-sub">XUZHEN LIVE TELEMETRY &amp; SECURITY DECK</div>
+          <div class="gate-title">絮帧 · 站长态势指挥中心</div>
+          <div class="gate-sub">OWNER CLEARANCE · PASSCODE REQUIRED</div>
         </div>
       </div>
 
-      <p class="gate-desc">访客 IP、在线雷达与运行指标受安全鉴权保护，请使用您的絮帧账号登录查看实时大屏。</p>
+      <p class="gate-desc">仅限站长凭 5 位授权码解锁访问，普通注册账号无权查看后台数据。</p>
 
       <form id="dash-login-form" class="gate-form" novalidate>
-        <label class="gate-label">
-          <span>用户名 / 邮箱</span>
-          <input id="dash-login-account" type="text" placeholder="请输入已注册的絮帧账号" autocomplete="username" required />
+        <div class="pin-header-row">
+          <span class="pin-label">输入 5 位站长授权码</span>
+          <button id="btn-pin-reveal" class="pin-reveal-btn" type="button" title="显示或隐藏授权码">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span id="pin-reveal-text">显示</span>
+          </button>
+        </div>
+
+        <div id="pin-inputs" class="pin-inputs" role="group" aria-label="5 位站长授权码">
+          <input class="pin-slot" type="password" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="one-time-code" aria-label="授权码第 1 位" />
+          <input class="pin-slot" type="password" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="授权码第 2 位" />
+          <input class="pin-slot" type="password" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="授权码第 3 位" />
+          <input class="pin-slot" type="password" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="授权码第 4 位" />
+          <input class="pin-slot" type="password" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="授权码第 5 位" />
+        </div>
+
+        <label class="pin-remember">
+          <input id="pin-remember" type="checkbox" checked />
+          <span>本设备 12 小时内记住站长授权</span>
         </label>
-        <label class="gate-label">
-          <span>登录密码</span>
-          <input id="dash-login-password" type="password" placeholder="请输入密码" autocomplete="current-password" required />
-        </label>
+
         <div id="dash-login-error" class="gate-error hidden"></div>
-        <button id="dash-login-btn" type="submit" class="gate-submit">解锁实时指挥大屏</button>
+        <button id="dash-login-btn" type="submit" class="gate-submit">解锁指挥大屏</button>
       </form>
 
       <div class="gate-foot">
@@ -72,6 +85,7 @@
           <div class="cmd-title-row">
             <h1 class="cmd-title">絮帧 · 实时态势指挥中心</h1>
             <span class="live-badge"><span class="live-dot"></span>LIVE</span>
+            <span class="owner-badge">OWNER</span>
           </div>
           <div class="cmd-subtitle">
             <span>XUZHEN LIVE TELEMETRY</span>
@@ -98,6 +112,14 @@
         <button id="btn-refresh-now" class="cmd-btn" type="button" title="立即刷新实时数据">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
           <span>刷新</span>
+        </button>
+        <button id="btn-export-csv" class="cmd-btn hide-sm" type="button" title="导出实时访客流水 CSV">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+          <span>导出日志</span>
+        </button>
+        <button id="btn-lock-dashboard" class="cmd-btn cmd-btn-warn" type="button" title="立即锁定并返回授权码门禁">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <span>锁定</span>
         </button>
         <button id="btn-fullscreen" class="cmd-btn hide-sm" type="button" title="切换全屏大屏展示">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
@@ -224,12 +246,16 @@
                 <strong id="credit-est-tts" class="cs-val mono">≈ -- 段</strong>
               </div>
               <div class="credit-stat-item">
-                <span class="cs-lbl">套餐到期</span>
-                <strong id="credit-expiry" class="cs-val mono">--</strong>
+                <span class="cs-lbl">续航预测</span>
+                <strong id="credit-runway" class="cs-val mono">--</strong>
               </div>
               <div class="credit-stat-item">
                 <span class="cs-lbl">校准后实扣</span>
                 <strong id="credit-deducted" class="cs-val mono">-0.00 Cr</strong>
+              </div>
+              <div class="credit-stat-item credit-stat-wide">
+                <span class="cs-lbl">套餐到期</span>
+                <strong id="credit-expiry" class="cs-val mono">--</strong>
               </div>
             </div>
           </div>
@@ -239,44 +265,18 @@
         </div>
       </article>
 
-      <!-- Q2：今日防刷配额实时余量 -->
+      <!-- Q2：站长视角 · 全站分账号今日 AI 配额排行 -->
       <article class="panel hud-box panel-daily-quota">
         <div class="panel-head">
           <div>
-            <h2 class="panel-title">当前账号今日配额</h2>
-            <div id="quota-viewer-sub" class="panel-sub">实时读取云端防刷上限与剩余次数</div>
+            <h2 class="panel-title">分账号今日 AI 配额</h2>
+            <div id="quota-viewer-sub" class="panel-sub">单账号每日上限：生图 10 张 · 配音 50 段</div>
           </div>
           <span id="quota-reset-countdown" class="panel-badge badge-emerald">重置 --:--:--</span>
         </div>
 
-        <div class="quota-meters">
-          <div class="quota-meter">
-            <div class="qm-top">
-              <span class="qm-label">云端 AI 生图</span>
-              <strong id="quota-img-text" class="qm-val mono">剩 -- / 10 张</strong>
-            </div>
-            <div class="quota-bar-track">
-              <div id="quota-img-bar" class="quota-bar-fill fill-cyan" style="width: 100%"></div>
-            </div>
-            <div class="qm-foot">
-              <span id="quota-img-used">已用 0 张</span>
-              <span>每日 UTC 00:00（北京时间 08:00）自动重置</span>
-            </div>
-          </div>
-
-          <div class="quota-meter">
-            <div class="qm-top">
-              <span class="qm-label">云端 AI 配音</span>
-              <strong id="quota-tts-text" class="qm-val mono">剩 -- / 50 段</strong>
-            </div>
-            <div class="quota-bar-track">
-              <div id="quota-tts-bar" class="quota-bar-fill fill-indigo" style="width: 100%"></div>
-            </div>
-            <div class="qm-foot">
-              <span id="quota-tts-used">已用 0 段</span>
-              <span>按自然段实时计量</span>
-            </div>
-          </div>
+        <div id="owner-account-quotas" class="acct-quota-list">
+          <div class="empty-tip">等待加载分账号配额...</div>
         </div>
 
         <div id="quota-site-summary" class="quota-site-summary mono">
@@ -284,12 +284,12 @@
         </div>
       </article>
 
-      <!-- Q3：云端底座与消耗标准 -->
+      <!-- Q3：AI 实时扣费流水 & 云端水位 -->
       <article class="panel hud-box panel-infra-quota">
         <div class="panel-head">
           <div>
-            <h2 class="panel-title">云端底座与消耗标准</h2>
-            <div class="panel-sub">Supabase 免费版水位与安全隔离状态</div>
+            <h2 class="panel-title">AI 扣费流水 &amp; 云端水位</h2>
+            <div class="panel-sub">最新按次记账与免费额度安全状态</div>
           </div>
           <span class="panel-badge">PROTECTED</span>
         </div>
@@ -306,19 +306,19 @@
           </div>
 
           <div class="infra-kv">
-            <span class="infra-lbl">近 7 日 AI 总消耗</span>
-            <strong id="infra-week-ai" class="mono">生图 0 张 · 配音 0 段</strong>
+            <span class="infra-lbl">近 7 日 AI 消耗</span>
+            <strong id="infra-week-ai" class="mono">生图 0 · 配音 0 · 0 Cr</strong>
           </div>
 
           <div class="infra-kv">
             <span class="infra-lbl">单次扣费系数</span>
             <strong id="infra-unit-costs" class="mono">图 20 · 音 0.38 · 稿 0.3 Cr</strong>
           </div>
+        </div>
 
-          <div class="infra-kv">
-            <span class="infra-lbl">安全门禁状态</span>
-            <strong class="infra-safe">新注册已锁 · Key 服务端隔离</strong>
-          </div>
+        <div class="sub-sec-title mt-10">最新实时扣费流水</div>
+        <div id="recent-ai-calls" class="ai-call-list">
+          <div class="empty-tip compact-tip">暂无新扣费流水</div>
         </div>
       </article>
     </section>
@@ -376,6 +376,7 @@
             <button class="f-pill" data-filter="visit" type="button">访问</button>
             <button class="f-pill" data-filter="auth" type="button">登录/注册</button>
             <button class="f-pill" data-filter="create" type="button">AI/导出</button>
+            <button class="f-pill f-pill-sec" data-filter="security" type="button">安全</button>
           </div>
           <input id="stream-search" class="stream-search" type="search" placeholder="筛选 IP / 访客 / 地区..." />
         </div>
@@ -439,6 +440,8 @@
           <div id="device-legend" class="device-legend"></div>
         </div>
         <div id="browser-bars" class="mini-bars"></div>
+        <div class="sub-sec-title mt-10">操作系统分布</div>
+        <div id="os-pills" class="os-pills"></div>
       </article>
 
       <!-- 板块 F：地域分布 Top 榜 & 高频 IP 安全预警 -->
@@ -465,7 +468,7 @@
         </div>
         <div id="funnel-wrap" class="funnel-wrap"></div>
 
-        <div class="sub-sec-title mt-12">最新注册账号</div>
+        <div class="sub-sec-title mt-12">站长账号花名册（含项目数）</div>
         <div id="recent-users-list" class="recent-users-list"></div>
 
         <div class="probe-strip">
@@ -538,9 +541,12 @@
     </div>
   </div>
 
-  <script src="js/cloud-config.js?v=20261228i"></script>
-  <script src="js/cloud.js?v=20261228i"></script>
-  <script src="js/telemetry.js?v=20261228i"></script>
-  <script src="js/dashboard.js?v=20261228i"></script>
+  <!-- 轻提示 Toast -->
+  <div id="dash-toast" class="dash-toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="js/cloud-config.js?v=20261228l"></script>
+  <script src="js/cloud.js?v=20261228l"></script>
+  <script src="js/telemetry.js?v=20261228l"></script>
+  <script src="js/dashboard.js?v=20261228l"></script>
 </body>
 </html>
