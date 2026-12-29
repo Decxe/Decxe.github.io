@@ -7,7 +7,7 @@
   <meta name="description" content="絮帧在线视频创作工作台：动态思维导图讲解、真人感多音色配音、Nano Banana 低耗分镜生图、跨设备项目同步与多画幅高清导出。" />
   <!-- 絮帧专属几何品牌图标（圆角画框 + 锐利播放棱标 + 松石青声轨线） -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2314171f'/%3E%3Crect x='13' y='15' width='38' height='34' rx='7' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-opacity='0.24'/%3E%3Cpath d='M26 22.5L43.5 32L26 41.5V22.5Z' fill='%23ffffff'/%3E%3Ccircle cx='20' cy='22' r='2.5' fill='%2314b8a6'/%3E%3Crect x='18' y='40.5' width='12' height='3' rx='1.5' fill='%2314b8a6'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/studio.css?v=20261228k" />
+  <link rel="stylesheet" href="css/studio.css?v=20261228m" />
 </head>
 <body>
   <!-- ======================================================================
@@ -95,6 +95,12 @@
 
             <button id="btn-login-submit" class="auth-submit" type="submit">登录</button>
           </form>
+
+          <div class="auth-guest-divider" aria-hidden="true"><span>或</span></div>
+          <button id="btn-guest-browse" class="auth-guest-btn" type="button">
+            <span>暂不登录，先浏览工作台</span>
+            <span class="auth-guest-arrow" aria-hidden="true">→</span>
+          </button>
 
           <div id="auth-switch-bar" class="auth-switch-bar">
             还没有账号？
@@ -245,6 +251,8 @@
           <span>导出成片</span>
         </button>
 
+        <button id="btn-guest-top-login" class="btn btn-primary btn-sm hidden" type="button">立即登录</button>
+
         <!-- 登录用户菜单 -->
         <div class="user-chip" id="user-chip">
           <button id="btn-user-menu" class="user-chip-btn" type="button" aria-haspopup="true" aria-expanded="false">
@@ -265,6 +273,15 @@
         </div>
       </div>
     </header>
+
+    <!-- 游客预览提示条（未登录浏览时展示） -->
+    <div id="guest-banner" class="guest-banner hidden" role="status">
+      <div class="guest-banner-left">
+        <span class="guest-banner-dot" aria-hidden="true"></span>
+        <span>当前为游客预览模式 · 不注册登录无法使用里面的功能</span>
+      </div>
+      <button id="btn-guest-banner-login" class="guest-banner-btn" type="button">前往登录 →</button>
+    </div>
 
     <!-- 移动端快捷模板横向滑动条 -->
     <div class="mobile-template-strip" role="group" aria-label="快捷模板">
@@ -948,18 +965,38 @@
     </div>
   </div>
 
+  <!-- 游客拦截提示弹窗（未登录点击工作台任意功能时弹出） -->
+  <div id="guest-gate-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guest-gate-title">
+    <div class="modal-card guest-gate-card">
+      <button id="btn-guest-modal-close" class="modal-close guest-gate-close" type="button" aria-label="关闭弹窗">×</button>
+      <div class="guest-gate-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="11" width="16" height="10" rx="2"/>
+          <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+        </svg>
+      </div>
+      <h3 id="guest-gate-title" class="guest-gate-title">请先注册登录后使用</h3>
+      <p class="guest-gate-desc">当前为游客预览模式，不注册登录无法使用里面的功能。您可以继续浏览界面，或登录后立即开始创作。</p>
+      <div id="guest-gate-action" class="guest-gate-action hidden"></div>
+      <div class="guest-gate-actions">
+        <button id="btn-guest-modal-cancel" class="btn btn-ghost" type="button">继续浏览</button>
+        <button id="btn-guest-modal-login" class="btn btn-primary" type="button">前往登录</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast 轻提示 -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/cloud-config.js?v=20261228k"></script>
-  <script src="js/cloud.js?v=20261228k"></script>
-  <script src="js/telemetry.js?v=20261228k"></script>
-  <script src="js/auth.js?v=20261228k"></script>
-  <script src="js/templates.js?v=20261228k"></script>
-  <script src="js/audio-engine.js?v=20261228k"></script>
-  <script src="js/ai-image-engine.js?v=20261228k"></script>
-  <script src="js/video-engine.js?v=20261228k"></script>
-  <script src="js/auth-reel.js?v=20261228k"></script>
-  <script src="js/app.js?v=20261228k"></script>
+  <script src="js/cloud-config.js?v=20261228m"></script>
+  <script src="js/cloud.js?v=20261228m"></script>
+  <script src="js/telemetry.js?v=20261228m"></script>
+  <script src="js/auth.js?v=20261228m"></script>
+  <script src="js/templates.js?v=20261228m"></script>
+  <script src="js/audio-engine.js?v=20261228m"></script>
+  <script src="js/ai-image-engine.js?v=20261228m"></script>
+  <script src="js/video-engine.js?v=20261228m"></script>
+  <script src="js/auth-reel.js?v=20261228m"></script>
+  <script src="js/app.js?v=20261228m"></script>
 </body>
 </html>
