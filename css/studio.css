@@ -3200,17 +3200,6 @@ input[type="range"]::-webkit-slider-thumb {
   line-height: 1.55;
 }
 
-.guest-gate-action {
-  margin-top: 12px;
-  padding: 5px 12px;
-  border-radius: 99px;
-  background: #f3f5f8;
-  border: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-secondary);
-}
-
 .guest-gate-actions {
   margin-top: 20px;
   width: 100%;
