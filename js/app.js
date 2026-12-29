@@ -563,34 +563,10 @@
     switchAuthMode('login');
   }
 
-  function describeBlockedTarget(el) {
-    if (!el) return '';
-    if (el.id === 'btn-open-export') return '导出成片';
-    if (el.id === 'btn-play-pause' || el.id === 'canvas-center-play' || el.id === 'preview-canvas') return '预览播放';
-    if (el.id === 'btn-api-settings') return '接口配置';
-    if (el.id === 'btn-open-projects') return '项目管理';
-    if (el.id === 'btn-reset') return '重置模板';
-    if (el.id === 'btn-save-cover') return '保存封面';
-    if (el.id === 'btn-download-srt') return '导出字幕';
-    if (el.id === 'btn-toggle-safe') return '安全区切换';
-    const raw = (el.getAttribute && el.getAttribute('title')) || el.textContent || el.getAttribute?.('placeholder') || '';
-    const cleaned = String(raw).replace(/\s+/g, ' ').trim().slice(0, 18);
-    return cleaned || '编辑与创作';
-  }
-
-  function promptGuestLogin(actionLabel) {
+  function promptGuestLogin() {
     const now = Date.now();
     if (now - lastGuestPromptAt < 350 && !$('guest-gate-modal').classList.contains('hidden')) return;
     lastGuestPromptAt = now;
-    const actEl = $('guest-gate-action');
-    if (actEl) {
-      if (actionLabel) {
-        actEl.textContent = `已拦截操作：${actionLabel}`;
-        actEl.classList.remove('hidden');
-      } else {
-        actEl.classList.add('hidden');
-      }
-    }
     $('guest-gate-modal').classList.remove('hidden');
   }
 
@@ -615,7 +591,7 @@
       if (typeof target.blur === 'function' && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
         target.blur();
       }
-      promptGuestLogin(describeBlockedTarget(blockedEl));
+      promptGuestLogin();
     };
 
     ['click', 'mousedown', 'focusin', 'change', 'input', 'submit'].forEach(evt => {
@@ -2544,7 +2520,7 @@
         if (isGuestMode && !['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target && e.target.tagName) || '')) {
           if (e.code === 'Space' || ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase()))) {
             e.preventDefault();
-            promptGuestLogin(e.code === 'Space' ? '预览播放' : '撤销/重做');
+            promptGuestLogin();
           }
         }
         return;
