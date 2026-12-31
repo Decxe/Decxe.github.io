@@ -572,7 +572,7 @@
 
   function bindGuestGuard() {
     const shell = $('studio-shell');
-    const ALLOW_SELECTOR = '.editor-tab, #btn-guest-top-login, #btn-guest-banner-login, #btn-open-dashboard';
+    const ALLOW_SELECTOR = '.editor-tab, #btn-guest-top-login, #btn-guest-banner-login, #btn-open-dashboard, #btn-festive-toggle, #btn-brand-ny';
     const BLOCK_SELECTOR = 'button, a, input, textarea, select, label, .tl-block, .scene-card, .mode-card, .style-chip, .voice-card, .bgm-card, .ratio-card, .theme-card, .tpl-pill, .seg-btn, .canvas-frame';
 
     const intercept = e => {
